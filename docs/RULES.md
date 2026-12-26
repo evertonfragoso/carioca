@@ -16,7 +16,7 @@ A player must discard exactly one card at the end of every ordinary turn, regard
 
 Drawing a 13th card does not by itself waive the discard requirement. A player must still discard at the end of that turn unless they are making the completed 13-card straight play described below.
 
-The player may draw from the draw pile or pick up from the previous player's discard, subject to the approved rules governing those actions. The precise eligibility and quantity rules for picking up discards must be confirmed separately; do not invent them.
+The player may draw from the draw pile or pick up from the previous player's discard, subject to section 5.2.
 
 ### 2.2 Completing a 13-card straight wins the round
 
@@ -35,12 +35,25 @@ The engine must distinguish an ordinary turn from the winning action of laying d
 | Royal Straight, ordinary turn (including after drawing a 13th card) | Required: one card |
 | Crazy Straight or Royal Straight, laying down the completed 13-card straight | No separate discard; laying down the straight wins the round |
 
-## 3. Jokers
+## 3. Cards and combinations
 
-- A set may contain no more than one joker.
-- A straight may contain no more than one joker.
+### 3.1 Deck and deal
+Two 52-card decks plus 4 jokers (108 cards). Each player is dealt 12 cards.
 
-The detailed definition of a set, straight, joker substitution, rank ordering, and ace behavior must be specified before implementing edge cases.
+### 3.2 Set ("trio")
+Three or more cards of one rank, any suits, duplicates allowed. At most one joker. A set on the table can grow with cards of the same rank.
+
+### 3.3 Straight ("escala")
+Four or more consecutive cards of one suit. At most one joker.
+- The ace is high or low. An ace at both ends (A-2-...-K-A) is valid.
+- Wrap-around (e.g. K-A-2) is a host option, off by default. With it on, length is unlimited.
+
+### 3.4 13-card straights
+- Dirty straight ("escala sucia", Crazy Straight): 13 consecutive ranks, any suits, one joker allowed.
+- Royal straight ("escala real"): 13 consecutive ranks, one suit, no joker.
+
+### 3.5 Joker replacement
+Allowed in straights only. The player supplies the real card and moves the joker to one end of that straight; the joker never enters their hand. Replacement is allowed only from the turn after the player goes down. If no end is free (A to A, wrap off), the joker goes to the discard pile and cannot be picked up.
 
 ## 4. Draw-pile exhaustion
 
@@ -52,62 +65,55 @@ When the draw pile is exhausted:
 
 The preserved top discard card must not be included in the reshuffled draw pile.
 
-If there are not enough cards in the discard pile to perform the operation, the resulting behavior needs an owner-approved rule before implementation.
+If there are not enough cards in the discard pile to perform the operation, redeal the round with no points (5.2).
 
-## 5. Known but not yet fully specified rules
+## 5. Rounds, turns and scoring
 
-The following areas require explicit owner decisions. Agents must not invent their behavior.
+### 5.1 Round presets (chosen by the host)
+`fast`, in order (card count):
+1. 2 sets (6)
+2. 1 straight + 1 set (7)
+3. 2 straights (8)
+4. 3 sets (9)
+5. 2 sets + 1 straight (10)
+6. 2 straights + 1 set (11)
+7. 4 sets (12)
+8. 3 straights (12)
 
-### 5.1 Round schedule and objectives
-- Full sequence of rounds.
-- Exact objective for every round.
-- Whether rounds repeat or have alternate variants.
-- Whether Crazy Straight and Royal Straight are the only 13-card objectives.
+`normal`: `fast` plus the dirty straight (13).
+`long`: `normal` plus the royal straight (13).
 
-### 5.2 Cards and deck
-- Number of decks.
-- Number of jokers per deck.
-- Suit and rank definitions.
-- Ace high/low behavior.
-- Whether any cards have special effects.
+### 5.2 Turns
+- The player to the left of the host starts the first round. The starting player rotates clockwise each round. Play goes clockwise by seat.
+- If the draw pile and usable discards are both empty, the round is redealt and scores no points.
+- Only the player on turn may take the top discard, including after going down.
+- A card taken from the discard pile cannot be discarded on the same turn.
+- Turn time limit is a host option, off by default. When it expires, the game draws and discards for the player.
 
-### 5.3 Sets and straights
-- Minimum and maximum set size.
-- Whether duplicate ranks are allowed across suits only.
-- Straight length and suit requirements.
-- Whether straights must be same-suit or may mix suits.
-- Joker placement and substitution restrictions beyond the one-joker limit.
-- Whether combinations can be rearranged after being played.
+### 5.3 Going down
+- The whole round objective is laid down at once, allowed from the player's first turn.
+- One objective may use two sets of the same rank, or two straights of the same suit.
+- On later turns the player may add cards to combinations on the table and lay down new combinations.
+- Adding to table combinations starts on the turn after going down.
 
-### 5.4 Drawing and discarding
-- Exact rules for picking up the previous player's discard.
-- Whether taking a discard requires taking additional cards.
-- Whether a player may take a discard when it is not their immediate predecessor's card.
-- Whether the player may discard the card just drawn.
-- What happens when the draw pile and usable discard cards are exhausted.
+### 5.4 Ending a round
+A normal round ends when a player has no cards. The last card may be discarded or played. 13-card rounds end as described in 2.2.
 
-### 5.5 Going down and completing a round
-- When a player may lay down their objective.
-- Whether all required combinations must be laid down together.
-- Whether and when players may add cards to other players' combinations.
-- What ends a round.
-- Whether a player must finish with no cards.
-- Whether the final card may be discarded or must be played into a combination.
-- Whether the Crazy Straight and Royal Straight rounds have any special completion condition beyond the 13-card objective.
+### 5.5 Scoring
+Cards left in hand: 2-9 = 5 each; 10, J, Q, K = 10; A = 20; joker = 50.
+Lowest total after the last round wins. No bonuses. Ties share the win.
 
-### 5.6 Scoring and game completion
-- Point values for cards remaining in hand.
-- Treatment of jokers.
-- Bonuses or penalties.
-- Tie handling.
-- Overall game end condition.
-- Winner determination.
+### 5.6 Players and rooms
+- 2 to 4 players. Join by room code or public room list, with a nickname. No accounts in the first release.
+- A disconnect on the player's turn pauses the game. The host may replace the player with a bot (easy, medium or hard).
+- If the host leaves, the next player becomes host.
+- A replaced player who reconnects may rejoin and take over from the bot.
+- The host chooses whether a room is public or private. Default: private.
 
-### 5.7 Multiplayer and table rules
-- Minimum and maximum player count.
-- Turn order and starting-player selection.
-- What happens when a player leaves or disconnects.
-- Whether a game can be resumed after a server restart.
+## 5A. Open rules (do not implement by guessing)
+- Which card is discarded automatically when the turn time limit expires.
+- Disconnects outside the player's turn.
+- Whether a game survives a server restart.
 
 ## 6. Rule-change procedure
 

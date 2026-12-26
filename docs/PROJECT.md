@@ -33,23 +33,14 @@ The initial implementation should establish, in order:
 5. Player-facing interface.
 6. End-to-end integration and quality assurance.
 
-The exact initial release scope, supported deployment environment, authentication model, and hosting provider have not yet been approved. Do not silently make product commitments about them.
+The exact initial release scope, supported deployment environment, and hosting provider have not yet been approved. Do not silently make product commitments about them.
 
 ## 4. Technical direction
 
-The technical stack is **not yet approved**.
+Approved: **TypeScript** (engine and app) and **React** (frontend).
+Not yet approved: server runtime, real-time transport, persistence, test tooling, deployment.
 
-Before implementation, propose a minimal, maintainable stack and explain:
-- Runtime and language.
-- Frontend framework, if needed.
-- Backend and real-time communication approach.
-- Persistence solution.
-- Test tooling.
-- Build and deployment approach.
-
-Prefer mature, low-cost or free-tier-friendly options. Avoid unnecessary services, paid dependencies, and infrastructure.
-
-Do not begin a framework-dependent implementation until the owner approves the stack and the architecture. Once approved, record the decision in `DECISIONS.md` and update this document.
+The pure game engine may start. Server work waits for the rest of the stack. Prefer mature, low-cost or free-tier-friendly options.
 
 ## 5. Language and localization
 
@@ -73,7 +64,7 @@ The game must distinguish at least:
 - Round completion and scoring.
 - Overall game completion.
 
-The exact round sequence, objective definitions, scoring details, player limits, and other game variants must be specified in `RULES.md` only after owner approval. Do not infer them from another game called Carioca.
+Round presets, definitions, scoring and player limits are specified in `RULES.md`. Do not infer them from another game called Carioca.
 
 ## 7. Confirmed discard rule and 13-card round objectives
 

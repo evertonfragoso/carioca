@@ -56,49 +56,22 @@ Agents may propose decisions, but only the project owner can approve product rul
 **Decision:** Agent instructions must not require delivery to a machine-specific or environment-specific path.
 **Consequences:** Agents should use a supported output location and report its exact location.
 
+### D-011 to D-017 (owner approved in chat, 2026-12-27)
+All Accepted. Details in `RULES.md`; consequence for each: engine and tests must follow them.
+- **D-011 Rounds:** host picks `fast`, `normal` or `long` (RULES 5.1).
+- **D-012 Cards:** 108-card deck, deal 12, set and straight definitions, ace and wrap option, royal straight takes no joker (narrows D-004).
+- **D-013 Joker replacement:** straights only (RULES 3.5).
+- **D-014 Turns and going down:** RULES 5.2 to 5.4.
+- **D-015 Scoring:** RULES 5.5.
+- **D-016 Players:** 2-4, rooms and nicknames, bots, host migration, accounts later.
+- **D-017 Language and UI:** TypeScript and React.
+
 ## Open decisions
 
-The following decisions are not yet approved. Agents must not treat a suggestion as a confirmed decision.
-
-### O-001 — Technical stack
-**Status:** Open
-Choose runtime, language, frontend, backend, real-time communication, persistence, testing, and deployment approach.
-
-### O-002 — Full round schedule
-**Status:** Open
-Confirm every round and its objective, including the exact definitions of Crazy Straight and Royal Straight.
-
-### O-003 — Player count and seating
-**Status:** Open
-Confirm supported player counts, team/individual play, seating, and turn order.
-
-### O-004 — Deck composition
-**Status:** Open
-Confirm deck count, jokers, ranks, suits, and ace behavior.
-
-### O-005 — Combination definitions
-**Status:** Open
-Confirm exact set and straight definitions and all joker-placement rules beyond the one-joker limit.
-
-### O-006 — Discard pickup rules
-**Status:** Open
-Confirm eligibility, quantity, and restrictions when picking up from the previous player's discard.
-
-### O-007 — Round completion
-**Status:** Open
-Confirm laying down, adding cards to combinations, going out, and special completion conditions.
-
-### O-008 — Scoring and winner
-**Status:** Open
-Confirm card values, penalties, bonuses, ties, and overall game completion.
-
-### O-009 — Accounts, persistence, and reconnection
-**Status:** Open
-Confirm whether accounts are required, what game state is persisted, and how disconnects and restarts are handled.
-
-### O-010 — Deployment and operations
-**Status:** Open
-Confirm hosting, domain, environment configuration, backups, monitoring, and release process.
+- **O-001 Stack (partly open):** server, real-time transport, persistence, test tooling and deployment. Deferred by owner.
+- **O-009 Persistence:** survival across server restart, return after disconnect. Accounts are deferred.
+- **O-010 Deployment and operations.**
+- **O-011 Rule gaps:** see RULES 5A.
 
 ## Decision record format
 

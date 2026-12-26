@@ -73,7 +73,7 @@ Do not infer missing rules from regional variants or other games. If a missing r
 
 ## 7. Technical approach
 
-The stack is not yet approved. Do not begin framework-dependent implementation until the owner approves the stack and architecture.
+TypeScript and React are approved. The server stack is not; do not begin server implementation until the owner approves it and the architecture.
 
 When asked to propose a stack:
 - Prefer simple, mature, low-cost technology.

@@ -1,2 +1,2 @@
 # carioca
-Jogo de Carioca (Chile) feito em JS
+Multiplayer Carioca card game (Chilean rules) in TypeScript and React.
