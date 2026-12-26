@@ -76,9 +76,24 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 **Decision:** If time expires after the player took from the discard pile, discard one random other card, never a joker unless only jokers remain.
 **Consequences:** Engine and tests must follow this rule.
 
+### D-020 — Taken card as the only card left
+**Status:** Accepted
+**Decision:** A card taken from the discard pile may be discarded on the same turn when it is the only card left in hand.
+**Consequences:** That discard ends the round.
+
+### D-021 — Table play and opening discard
+**Status:** Accepted
+**Decision:** A player who is down may add cards and replace jokers in any combination. Going down uses exactly 3-card sets and 4-card straights. One card is turned up after the deal.
+**Consequences:** Engine and tests must follow this rule.
+
+### D-022 — Wrap in 13-card rounds, opening joker, engine contracts
+**Status:** Accepted
+**Decision:** Wrap also applies to 13-card straights. A joker turned up after the deal can be taken. `CONTRACTS.md` is approved, including its assumptions and Vitest for tests.
+**Consequences:** The engine is built from `RULES.md` and `CONTRACTS.md`.
+
 ## Open decisions
 
-- **O-001 Stack (partly open):** server, real-time transport, persistence, test tooling and deployment. Deferred by owner.
+- **O-001 Stack (partly open):** server, real-time transport, persistence, browser test tooling and deployment. Deferred by owner.
 - **O-009 Persistence:** survival across server restart, return after disconnect. Accounts are deferred.
 - **O-010 Deployment and operations.**
 - **O-011 Rule gaps:** see RULES 5A.

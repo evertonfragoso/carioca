@@ -37,8 +37,8 @@ The exact initial release scope, supported deployment environment, and hosting p
 
 ## 4. Technical direction
 
-Approved: **TypeScript** (engine and app) and **React** (frontend).
-Not yet approved: server runtime, real-time transport, persistence, test tooling, deployment.
+Approved: **TypeScript** (engine and app), **React** (frontend) and **Vitest** (tests).
+Not yet approved: server runtime, real-time transport, persistence, browser test tooling, deployment.
 
 The pure game engine may start. Server work waits for the rest of the stack. Prefer mature, low-cost or free-tier-friendly options.
 

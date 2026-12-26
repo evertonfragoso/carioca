@@ -1,0 +1,210 @@
+# Carioca - Engine Contracts
+
+**Status:** Approved (D-022). `RULES.md` wins over this file.
+
+## 1. Modules and ownership
+
+| Path | Contents | May import |
+|---|---|---|
+| `src/shared/` | Types and protocol messages | nothing |
+| `src/engine/` | Pure rules | `shared` |
+| `src/bots/` | Bot strategies | `shared`, `engine` |
+| `src/server/` | Rooms, timers, persistence (blocked by O-001) | all but `client` |
+| `src/client/` | React UI, `i18n/es-CL.ts` | `shared` |
+
+One agent owns one folder at a time. Changes to `src/shared/` need owner approval.
+
+## 2. Domain types
+
+```ts
+export type Suit = 'spades' | 'hearts' | 'diamonds' | 'clubs';
+export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13; // 1 = ace
+export type CardId = string;
+export type PlayerId = string;
+
+export type Card =
+  | { id: CardId; joker: false; rank: Rank; suit: Suit }
+  | { id: CardId; joker: true };
+
+// Straight cards are ordered. cards[i] stands for rank ((start - 1 + i) % 13) + 1,
+// so a joker's value comes from its position.
+export type Combination = { id: string } & (
+  | { kind: 'set'; rank: Rank; cards: Card[] }
+  | { kind: 'straight'; suit: Suit | null; start: Rank; cards: Card[] } // null = dirty straight
+);
+
+export type Preset = 'fast' | 'normal' | 'long';
+export type Objective =
+  | { kind: 'combos'; sets: number; straights: number }
+  | { kind: 'dirtyStraight' }
+  | { kind: 'royalStraight' };
+
+export interface GameConfig {
+  preset: Preset;
+  wrap: boolean;
+  turnLimitSeconds: number | null;
+}
+```
+
+Deck order, hands and scores are plain JSON. No class instances inside state.
+
+## 3. State and lifecycle
+
+`lobby` (server) -> `playing` -> `roundOver` -> `playing` ... -> `gameOver`
+
+```ts
+export interface PlayerState {
+  id: PlayerId;
+  hand: Card[];
+  wentDownOnTurn: number | null;
+  score: number;
+}
+
+export interface GameState {
+  config: GameConfig;
+  status: 'playing' | 'roundOver' | 'gameOver';
+  roundIndex: number;
+  players: PlayerState[];       // seat order, clockwise, host first
+  starter: number;              // seat; round 1 = seat 1, then rotates
+  turn: { seat: number; number: number; phase: 'draw' | 'play'; takenCardId: CardId | null };
+  drawPile: Card[];
+  discardPile: Card[];          // last = top
+  blockedCardIds: CardId[];     // jokers that cannot be picked up
+  table: Combination[];
+  version: number;              // +1 per accepted action
+}
+```
+
+## 4. Actions
+
+```ts
+export type NewCombo =
+  | { kind: 'set'; cardIds: CardId[] }
+  | { kind: 'straight'; cardIds: CardId[]; start: Rank }; // ordered low to high
+
+export type Action =
+  | { type: 'draw'; source: 'pile' | 'discard' }
+  | { type: 'goDown'; combos: NewCombo[] }
+  | { type: 'meld'; combo: NewCombo }
+  | { type: 'addCards'; comboId: string; cardIds: CardId[]; end: 'low' | 'high' }
+  | { type: 'replaceJoker'; comboId: string; cardId: CardId; end: 'low' | 'high' }
+  | { type: 'discard'; cardId: CardId };
+```
+
+`goDown` accepts only 3-card sets and 4-card straights. `addCards` and `replaceJoker` accept any player's `comboId`. `create` and `nextRound` turn up one card.
+`end` in `addCards` is ignored for sets. For 13-card rounds, `goDown` with the one straight wins at once.
+A straight's suit comes from its cards. The dirty straight is stored with `suit: null`.
+
+## 5. Engine interface
+
+```ts
+export interface Rng { next(): number } // [0, 1), injected for repeatable tests
+
+export type Result =
+  | { ok: true; state: GameState; events: GameEvent[] }
+  | { ok: false; error: ErrorCode };
+
+export declare class GameEngine {
+  constructor(rng: Rng);
+  create(config: GameConfig, playerIds: PlayerId[]): GameState;
+  apply(state: GameState, playerId: PlayerId, action: Action): Result;
+  timeout(state: GameState): Result;
+  nextRound(state: GameState): Result;
+  view(state: GameState, playerId: PlayerId): PlayerView;
+}
+```
+
+The engine never mutates the input state and never reads a clock.
+
+## 6. Views and events
+
+```ts
+export interface PlayerView {
+  you: PlayerId;
+  hand: Card[];
+  players: { id: PlayerId; handCount: number; wentDown: boolean; score: number }[];
+  status: GameState['status'];
+  config: GameConfig;
+  roundIndex: number;
+  turn: { playerId: PlayerId; number: number; phase: 'draw' | 'play'; takenCardId: CardId | null };
+  discardTop: Card | null;
+  drawCount: number;
+  table: Combination[];
+  version: number;
+}
+
+// Events are public: never put a card drawn from the pile in one.
+export type GameEvent =
+  | { type: 'drew'; playerId: PlayerId; source: 'pile' | 'discard' }
+  | { type: 'tableChanged'; playerId: PlayerId; comboIds: string[] }
+  | { type: 'discarded'; playerId: PlayerId; card: Card }
+  | { type: 'reshuffled' }
+  | { type: 'redealt' }
+  | { type: 'roundOver'; winnerId: PlayerId; points: Record<PlayerId, number> }
+  | { type: 'gameOver'; winnerIds: PlayerId[] };
+```
+
+`takenCardId` is public because the top discard was visible when taken.
+
+## 7. Errors
+
+The server sends codes. The client maps them to Chilean Spanish.
+
+```ts
+export type ErrorCode =
+  | 'notYourTurn' | 'wrongPhase' | 'roundNotActive' | 'cardNotInHand'
+  | 'invalidCombination' | 'objectiveNotMet' | 'alreadyDown' | 'notDown'
+  | 'tooSoonAfterGoingDown' | 'cannotDiscardTakenCard' | 'cardBlocked'
+  | 'unknownCombination';
+```
+
+## 8. Server boundary (transport not chosen)
+
+```ts
+export type BotLevel = 'easy' | 'medium' | 'hard';
+
+export type ClientMessage =
+  | { type: 'createRoom'; nickname: string; isPublic: boolean; config: GameConfig }
+  | { type: 'joinRoom'; code: string; nickname: string; token?: string }
+  | { type: 'listRooms' }
+  | { type: 'startGame' }
+  | { type: 'addBot'; level: BotLevel; replaces?: PlayerId }
+  | { type: 'action'; action: Action; version: number };
+
+export interface RoomInfo {
+  code: string;
+  isPublic: boolean;
+  hostId: PlayerId;
+  seats: { id: PlayerId; nickname: string; bot: BotLevel | null; connected: boolean }[];
+}
+
+export type ServerMessage =
+  | { type: 'joined'; playerId: PlayerId; token: string }
+  | { type: 'room'; room: RoomInfo }
+  | { type: 'rooms'; rooms: { code: string; players: number }[] }
+  | { type: 'view'; view: PlayerView; events: GameEvent[] }
+  | { type: 'error'; code: ErrorCode | 'roomNotFound' | 'roomFull' | 'notHost' | 'staleVersion' };
+
+export interface BotStrategy {
+  choose(view: PlayerView): Action; // sees only what a human sees
+}
+```
+
+- The server takes the player identity from the connection, never from a message.
+- A stale `version` is rejected. This handles double clicks and races.
+- The server owns timers, pause, host migration and bot takeover.
+- Persistence: the server saves `GameState` and `RoomInfo` behind `load(code)` / `save(code, data)`. The engine stores nothing.
+- `token` is secret and used only to reclaim a seat.
+
+## 9. Test strategy (Vitest)
+
+- Table tests for every combination rule: valid, invalid, boundary.
+- Invariant after every action: exactly 108 unique card ids across hands, piles and table.
+- Seeded `Rng` for full-game simulations with bots.
+- `view` tests: no other hand and no draw-pile card ever appears.
+
+## 10. Behaviour notes
+
+- With wrap on, any 13 distinct ranks form a dirty straight.
+- A player draws before doing anything else on a turn, including going down.
+- A redeal keeps the same round and starter, and happens only when a pile draw is impossible.

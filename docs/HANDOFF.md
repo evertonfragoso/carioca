@@ -1,29 +1,29 @@
 # HANDOFF
 
 ## Task
-Fill open product and rule decisions.
+Engine contracts.
 
 ## Status
-In progress
+Completed
 
 ## Outcome
-Rules, presets, scoring, player model, TypeScript and React recorded. No code written.
+Rules closed and contracts approved (D-022). No code written.
 
 ## Files changed
-- `README.md`: English, matches approved stack.
-- `docs/RULES.md`, `docs/DECISIONS.md`, `docs/PROJECT.md`, `docs/AGENT_GUIDELINES.md`: decisions recorded.
-- `docs/HANDOFF.md`: new.
+- `docs/CONTRACTS.md`: new.
+- `docs/RULES.md`, `docs/DECISIONS.md`: D-020, D-021.
+- `docs/HANDOFF.md`: updated.
 
 ## Tests and checks
-None; documentation only.
+Type check of the TypeScript blocks in `CONTRACTS.md` with `tsc --strict --noEmit`: pass.
 
 ## Known limitations and blockers
 - Open rules in `RULES.md` 5A.
 - Server stack not approved (O-001).
 
 ## Recommended next task
-Define engine contracts (Prompt 3). Remaining `RULES.md` 5A items concern the server, not the engine.
+Implement the engine (Prompt 4) from `RULES.md` and `CONTRACTS.md`.
 
 ## Git state
-- Base commit: 24f5942
+- Base commit: df0c8b0
 - Commit and push by agent: none

@@ -38,7 +38,7 @@ The engine must distinguish an ordinary turn from the winning action of laying d
 ## 3. Cards and combinations
 
 ### 3.1 Deck and deal
-Two 52-card decks plus 4 jokers (108 cards). Each player is dealt 12 cards.
+Two 52-card decks plus 4 jokers (108 cards). Each player is dealt 12 cards, then one card is turned face up to start the discard pile. If it is a joker, it can be taken like any card.
 
 ### 3.2 Set ("trio")
 Three or more cards of one rank, any suits, duplicates allowed. At most one joker. A set on the table can grow with cards of the same rank.
@@ -46,7 +46,7 @@ Three or more cards of one rank, any suits, duplicates allowed. At most one joke
 ### 3.3 Straight ("escala")
 Four or more consecutive cards of one suit. At most one joker.
 - The ace is high or low. An ace at both ends (A-2-...-K-A) is valid.
-- Wrap-around (e.g. K-A-2) is a host option, off by default. With it on, length is unlimited.
+- Wrap-around (e.g. K-A-2) is a host option, off by default. With it on, length is unlimited, and 13-card straights may start at any rank.
 
 ### 3.4 13-card straights
 - Dirty straight ("escala sucia", Crazy Straight): 13 consecutive ranks, any suits, one joker allowed.
@@ -87,14 +87,14 @@ If there are not enough cards in the discard pile to perform the operation, rede
 - The player to the left of the host starts the first round. The starting player rotates clockwise each round. Play goes clockwise by seat.
 - If the draw pile and usable discards are both empty, the round is redealt and scores no points.
 - Only the player on turn may take the top discard, including after going down.
-- A card taken from the discard pile cannot be discarded on the same turn.
+- A card taken from the discard pile cannot be discarded on the same turn, unless it is the only card left in hand; discarding it then ends the round.
 - Turn time limit is a host option, off by default. When it expires, the game draws from the draw pile and discards that card for the player. If the player has already taken from the discard pile, one random other card is discarded, never a joker unless only jokers remain.
 
 ### 5.3 Going down
-- The whole round objective is laid down at once, allowed from the player's first turn.
+- The whole round objective is laid down at once, allowed from the player's first turn. Each set has exactly 3 cards and each straight exactly 4 (13-card rounds: 13).
 - One objective may use two sets of the same rank, or two straights of the same suit.
 - On later turns the player may add cards to combinations on the table and lay down new combinations.
-- Adding to table combinations starts on the turn after going down.
+- Adding to table combinations starts on the turn after going down. Cards may be added, and jokers replaced, in any player's combinations.
 
 ### 5.4 Ending a round
 A normal round ends when a player has no cards. The last card may be discarded or played. 13-card rounds end as described in 2.2.
@@ -112,7 +112,6 @@ Lowest total after the last round wins. No bonuses. Ties share the win.
 - The host chooses whether a room is public or private. Default: private.
 
 ## 5A. Open rules (do not implement by guessing)
-- What happens when the only card left in hand is the one just taken from the discard pile, so it cannot be discarded.
 - Whether a game survives a server restart.
 
 ## 6. Rule-change procedure
