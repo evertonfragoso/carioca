@@ -71,6 +71,11 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 **Decision:** On timeout the card just drawn from the draw pile is discarded.
 **Consequences:** A disconnect outside the player's turn does not stop play until their turn.
 
+### D-019 — Timeout after taking the discard
+**Status:** Accepted
+**Decision:** If time expires after the player took from the discard pile, discard one random other card, never a joker unless only jokers remain.
+**Consequences:** Engine and tests must follow this rule.
+
 ## Open decisions
 
 - **O-001 Stack (partly open):** server, real-time transport, persistence, test tooling and deployment. Deferred by owner.

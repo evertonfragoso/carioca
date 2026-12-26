@@ -88,7 +88,7 @@ If there are not enough cards in the discard pile to perform the operation, rede
 - If the draw pile and usable discards are both empty, the round is redealt and scores no points.
 - Only the player on turn may take the top discard, including after going down.
 - A card taken from the discard pile cannot be discarded on the same turn.
-- Turn time limit is a host option, off by default. When it expires, the game draws from the draw pile and discards that card for the player.
+- Turn time limit is a host option, off by default. When it expires, the game draws from the draw pile and discards that card for the player. If the player has already taken from the discard pile, one random other card is discarded, never a joker unless only jokers remain.
 
 ### 5.3 Going down
 - The whole round objective is laid down at once, allowed from the player's first turn.
@@ -112,7 +112,7 @@ Lowest total after the last round wins. No bonuses. Ties share the win.
 - The host chooses whether a room is public or private. Default: private.
 
 ## 5A. Open rules (do not implement by guessing)
-- Which card is discarded if the time limit expires after the player has already taken from the discard pile.
+- What happens when the only card left in hand is the one just taken from the discard pile, so it cannot be discarded.
 - Whether a game survives a server restart.
 
 ## 6. Rule-change procedure
