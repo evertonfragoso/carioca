@@ -66,6 +66,11 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 - **D-016 Players:** 2-4, rooms and nicknames, bots, host migration, accounts later.
 - **D-017 Language and UI:** TypeScript and React.
 
+### D-018 Timeout and disconnects (owner approved in chat, 2026-12-27)
+**Status:** Accepted
+**Decision:** On timeout the card just drawn from the draw pile is discarded.
+**Consequences:** A disconnect outside the player's turn does not stop play until their turn.
+
 ## Open decisions
 
 - **O-001 Stack (partly open):** server, real-time transport, persistence, test tooling and deployment. Deferred by owner.
