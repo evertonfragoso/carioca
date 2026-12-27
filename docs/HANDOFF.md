@@ -25,7 +25,8 @@ Completed
 
 ## Owner review notes
 - `npm install` (Node 22.24.0) removes 30 lines from `package-lock.json`. That change was reverted and is not part of this task.
-- In `replaceJoker`, `canLow`/`canHigh` appear to duplicate the ace check in `validateStraight`. Not changed (out of scope).
+- `canLow`/`canHigh` in `replaceJoker` are redundant with `validateStraight` (verified: type check and 21 tests pass without them). Remove in the next engine task.
+- Lockfile drift explained: npm 10 strips `libc` fields; npm 11 leaves the file unchanged. See `AGENT_GUIDELINES.md` section 7.
 
 ## Known limitations and blockers
 - None.
