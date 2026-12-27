@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Card, GameConfig, GameState, Rank, Rng, Suit } from '../shared/index.js';
+import type { Action, Card, Combination, GameConfig, GameState, Rank, Rng, Suit } from '../shared/index.js';
 import {
   GameEngine,
   cardPoints,
@@ -501,5 +501,109 @@ describe('GameEngine', () => {
     expect(next.state.roundIndex).toBe(1);
     expect(next.state.starter).toBe(0);
     assertConserved(next.state);
+  });
+
+  it('returns invalidAction instead of throwing on malformed actions', () => {
+    const engine = new GameEngine(makeRng(14));
+    const base = engine.create({ preset: 'normal', wrap: false, turnLimitSeconds: null }, ['p0', 'p1']);
+    const state: GameState = {
+      ...base,
+      roundIndex: 8, // dirty straight
+      turn: { seat: 1, number: 2, phase: 'play', takenCardId: null, drawnCardId: null },
+    };
+    const bad = [null, undefined, { type: 'goDown' }, { type: 'goDown', combos: [null] }];
+    for (const action of bad) {
+      expect(engine.apply(state, 'p1', action as unknown as Action)).toEqual({
+        ok: false,
+        error: 'invalidAction',
+      });
+    }
+  });
+
+  function downState(engine: GameEngine, combo: Combination, hand: Card[]): GameState {
+    const base = engine.create(DEFAULT_CONFIG, ['p0', 'p1']);
+    return {
+      ...base,
+      turn: { seat: 1, number: 3, phase: 'play', takenCardId: null, drawnCardId: null },
+      table: [combo],
+      players: base.players.map((p, i) => (i === 1 ? { ...p, wentDownOnTurn: 1, hand } : p)),
+    };
+  }
+
+  function straight(start: Rank, cards: Card[]): Combination {
+    return { id: 'r0-c0', kind: 'straight', suit: 'hearts', start, cards };
+  }
+
+  function play(engine: GameEngine, state: GameState, action: Action): Combination {
+    const res = engine.apply(state, 'p1', action);
+    if (!res.ok) throw new Error(res.error);
+    expect(res.state.players[1].hand.map((x) => x.id)).toEqual(['keep']);
+    return res.state.table[0];
+  }
+
+  const keep = c('keep', 2, 'clubs');
+  const ids = (combo: Combination) => combo.cards.map((x) => x.id);
+  const run = () => [c('h4', 4, 'hearts'), c('h5', 5, 'hearts'), c('h6', 6, 'hearts'), c('h7', 7, 'hearts')];
+
+  it('adds cards to both ends of a straight and to a set', () => {
+    const engine = new GameEngine(makeRng(15));
+    const base = { type: 'addCards', comboId: 'r0-c0' } as const;
+
+    const low = play(
+      engine,
+      downState(engine, straight(4, run()), [c('h2', 2, 'hearts'), c('h3', 3, 'hearts'), keep]),
+      { ...base, cardIds: ['h2', 'h3'], end: 'low' },
+    );
+    expect(ids(low)).toEqual(['h2', 'h3', 'h4', 'h5', 'h6', 'h7']);
+    expect(low).toMatchObject({ start: 2 });
+
+    const high = play(
+      engine,
+      downState(engine, straight(4, run()), [c('h8', 8, 'hearts'), keep]),
+      { ...base, cardIds: ['h8'], end: 'high' },
+    );
+    expect(ids(high)).toEqual(['h4', 'h5', 'h6', 'h7', 'h8']);
+    expect(high).toMatchObject({ start: 4 });
+
+    const nines: Combination = {
+      id: 'r0-c0',
+      kind: 'set',
+      rank: 9,
+      cards: [c('a', 9, 'hearts'), c('b', 9, 'spades'), c('d', 9, 'clubs')],
+    };
+    const set = play(engine, downState(engine, nines, [c('e', 9, 'diamonds'), keep]), {
+      ...base,
+      cardIds: ['e'],
+      end: 'low',
+    });
+    expect(ids(set)).toEqual(['a', 'b', 'd', 'e']);
+  });
+
+  it('moves a replaced joker to the requested end, or the other one if blocked', () => {
+    const engine = new GameEngine(makeRng(16));
+    const base = { type: 'replaceJoker', comboId: 'r0-c0', cardId: 'rep' } as const;
+    const withJoker = (first: Rank) =>
+      Array.from({ length: 4 }, (_, i) =>
+        i === 1 ? j('jk') : c(`h${i}`, (first + i) as Rank, 'hearts'),
+      );
+    const replace = (start: Rank, end: 'low' | 'high') =>
+      play(
+        engine,
+        downState(engine, straight(start, withJoker(start)), [c('rep', (start + 1) as Rank, 'hearts'), keep]),
+        { ...base, end },
+      );
+
+    const low = replace(4, 'low');
+    expect(ids(low)).toEqual(['jk', 'h0', 'rep', 'h2', 'h3']);
+    expect(low).toMatchObject({ start: 3 });
+
+    const high = replace(4, 'high');
+    expect(ids(high)).toEqual(['h0', 'rep', 'h2', 'h3', 'jk']);
+    expect(high).toMatchObject({ start: 4 });
+
+    // A-2-3-4 has nothing below the ace with wrap off, so the joker goes high.
+    const fallback = replace(1, 'low');
+    expect(ids(fallback)).toEqual(['h0', 'rep', 'h2', 'h3', 'jk']);
+    expect(fallback).toMatchObject({ start: 1 });
   });
 });

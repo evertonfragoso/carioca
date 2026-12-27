@@ -137,5 +137,6 @@ export type ServerMessage =
   | { type: 'error'; code: ErrorCode | 'roomNotFound' | 'roomFull' | 'notHost' | 'staleVersion' };
 
 export interface BotStrategy {
-  choose(view: PlayerView): Action; // sees only what a human sees
+  // Sees only what a human sees. events: this round's public events (D-027).
+  choose(view: PlayerView, events: readonly GameEvent[]): Action;
 }

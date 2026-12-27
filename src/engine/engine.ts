@@ -202,6 +202,9 @@ export class GameEngine {
     const player = next.players[seat];
     const events: GameEvent[] = [];
 
+    // Actions come from clients: reject bad shapes instead of throwing.
+    if (!action) return err('invalidAction');
+
     switch (action.type) {
       case 'draw': {
         if (next.turn.phase !== 'draw') return err('wrongPhase');
@@ -239,6 +242,10 @@ export class GameEngine {
         if (next.turn.phase !== 'play') return err('wrongPhase');
         if (player.wentDownOnTurn !== null) return err('alreadyDown');
 
+        if (!Array.isArray(action.combos) || !action.combos.every(Boolean)) {
+          return err('invalidAction');
+        }
+
         const objective = getObjective(next.config.preset, next.roundIndex);
         if (objective.kind === 'dirtyStraight' || objective.kind === 'royalStraight') {
           if (action.combos.length !== 1 || action.combos[0].kind !== 'straight') {
@@ -274,11 +281,10 @@ export class GameEngine {
         }
 
         // Normal combos objective: exact counts, 3-card sets and 4-card straights.
-        if (!Array.isArray(action.combos)) return err('invalidAction');
         let sets = 0;
         let straights = 0;
         for (const c of action.combos) {
-          if (!c || !Array.isArray(c.cardIds)) return err('invalidAction');
+          if (!Array.isArray(c.cardIds)) return err('invalidAction');
           if (c.kind === 'set') sets++;
           else if (c.kind === 'straight') {
             if (!isValidRank(c.start)) return err('invalidAction');
