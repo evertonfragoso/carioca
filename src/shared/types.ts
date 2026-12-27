@@ -39,7 +39,13 @@ export interface GameState {
   roundIndex: number;
   players: PlayerState[]; // seat order, clockwise, host first
   starter: number; // seat; round 1 = seat 1, then rotates
-  turn: { seat: number; number: number; phase: 'draw' | 'play'; takenCardId: CardId | null };
+    turn: {
+    seat: number;
+    number: number;
+    phase: 'draw' | 'play';
+    takenCardId: CardId | null;
+    drawnCardId: CardId | null;
+  };
   drawPile: Card[];
   discardPile: Card[]; // last = top
   blockedCardIds: CardId[]; // jokers that cannot be picked up
@@ -103,7 +109,8 @@ export type ErrorCode =
   | 'tooSoonAfterGoingDown'
   | 'cannotDiscardTakenCard'
   | 'cardBlocked'
-  | 'unknownCombination';
+  | 'unknownCombination'
+  | 'invalidAction';
 
 export type BotLevel = 'easy' | 'medium' | 'hard';
 

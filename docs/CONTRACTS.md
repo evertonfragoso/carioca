@@ -155,7 +155,7 @@ export type ErrorCode =
   | 'notYourTurn' | 'wrongPhase' | 'roundNotActive' | 'cardNotInHand'
   | 'invalidCombination' | 'objectiveNotMet' | 'alreadyDown' | 'notDown'
   | 'tooSoonAfterGoingDown' | 'cannotDiscardTakenCard' | 'cardBlocked'
-  | 'unknownCombination';
+  | 'unknownCombination' | 'invalidAction';
 ```
 
 ## 8. Server boundary (transport not chosen)

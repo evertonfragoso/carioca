@@ -76,6 +76,14 @@ function comboId(state: GameState): string {
   return `r${state.roundIndex}-c${state.table.length}`;
 }
 
+function isValidRank(rank: unknown): rank is Rank {
+  return typeof rank === 'number' && Number.isInteger(rank) && rank >= 1 && rank <= 13;
+}
+
+function isValidEnd(end: unknown): end is 'low' | 'high' {
+  return end === 'low' || end === 'high';
+}
+
 export class GameEngine {
   constructor(private readonly rng: Rng) {}
 
@@ -96,7 +104,7 @@ export class GameEngine {
       roundIndex: 0,
       players,
       starter,
-      turn: { seat: starter, number: 0, phase: 'draw', takenCardId: null },
+      turn: { seat: starter, number: 0, phase: 'draw', takenCardId: null, drawnCardId: null },
       drawPile: [],
       discardPile: [],
       blockedCardIds: [],
@@ -119,7 +127,7 @@ export class GameEngine {
     next.blockedCardIds = [];
     next.table = [];
     next.status = 'playing';
-    next.turn = { seat: next.starter, number: 0, phase: 'draw', takenCardId: null };
+    next.turn = { seat: next.starter, number: 0, phase: 'draw', takenCardId: null, drawnCardId: null };
     return next;
   }
 
@@ -157,6 +165,7 @@ export class GameEngine {
       number: state.turn.number + 1,
       phase: 'draw',
       takenCardId: null,
+      drawnCardId: null,
     };
   }
 
@@ -175,6 +184,7 @@ export class GameEngine {
       const top = state.discardPile.pop()!;
       state.drawPile = shuffle(state.discardPile, this.rng);
       state.discardPile = [top];
+      state.blockedCardIds = [];
       events.push({ type: 'reshuffled' });
     }
     const card = state.drawPile.pop()!;
@@ -195,6 +205,9 @@ export class GameEngine {
     switch (action.type) {
       case 'draw': {
         if (next.turn.phase !== 'draw') return err('wrongPhase');
+        if (action.source !== 'pile' && action.source !== 'discard') {
+          return err('invalidAction');
+        }
         if (action.source === 'pile') {
           const res = this.drawFromPile(next, player, events);
           if (res.redealt) {
@@ -202,15 +215,17 @@ export class GameEngine {
           }
           next.turn.phase = 'play';
           next.turn.takenCardId = null;
+          next.turn.drawnCardId = res.card.id;
           events.push({ type: 'drew', playerId, source: 'pile' });
         } else {
           if (next.discardPile.length === 0) return err('wrongPhase');
           const top = next.discardPile[next.discardPile.length - 1];
-          if (next.blockedCardIds.includes(top.id)) return err('cardBlocked');
+          if (top.joker || next.blockedCardIds.includes(top.id)) return err('cardBlocked');
           next.discardPile.pop();
           player.hand.push(top);
           next.turn.phase = 'play';
           next.turn.takenCardId = top.id;
+          next.turn.drawnCardId = null;
           events.push({ type: 'drew', playerId, source: 'discard' });
         }
         next.version++;
@@ -466,6 +481,9 @@ export class GameEngine {
         next.version++;
         return { ok: true, state: next, events };
       }
+
+      default:
+        return err('invalidAction');
     }
   }
 
@@ -494,31 +512,25 @@ export class GameEngine {
     }
 
     // Already in play phase.
-    if (next.turn.takenCardId !== null) {
-      // D-019: discard one random other card, never a joker unless only jokers remain.
-      const others = player.hand.filter((c) => c.id !== next.turn.takenCardId);
+    // D-018 / D-023: if the player drew from the pile and still holds that card, discard it.
+    let chosen: Card | undefined;
+    if (next.turn.drawnCardId !== null) {
+      chosen = player.hand.find((c) => c.id === next.turn.drawnCardId);
+    }
+    if (!chosen) {
+      // D-019 / D-023: discard one random other card (excluding takenCardId if present),
+      // never a joker unless only jokers remain.
+      const others =
+        next.turn.takenCardId !== null
+          ? player.hand.filter((c) => c.id !== next.turn.takenCardId)
+          : player.hand;
       const candidates = others.length > 0 ? others : player.hand;
       const nonJokers = candidates.filter((c) => !c.joker);
       const pool = nonJokers.length > 0 ? nonJokers : candidates;
       const idx = Math.floor(this.rng.next() * pool.length);
-      const chosen = pool[idx];
-      player.hand = player.hand.filter((c) => c.id !== chosen.id);
-      next.discardPile.push(chosen);
-      events.push({ type: 'discarded', playerId, card: chosen });
-      if (player.hand.length === 0) {
-        this.endRound(next, playerId, events);
-      } else {
-        this.advanceTurn(next);
-      }
-      next.version++;
-      return { ok: true, state: next, events };
+      chosen = pool[idx];
     }
 
-    // Drew from pile earlier on this turn: discard a random non-joker if possible.
-    const nonJokers = player.hand.filter((c) => !c.joker);
-    const pool = nonJokers.length > 0 ? nonJokers : player.hand;
-    const idx = Math.floor(this.rng.next() * pool.length);
-    const chosen = pool[idx];
     player.hand = player.hand.filter((c) => c.id !== chosen.id);
     next.discardPile.push(chosen);
     events.push({ type: 'discarded', playerId, card: chosen });

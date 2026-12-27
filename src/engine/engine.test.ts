@@ -246,7 +246,7 @@ describe('GameEngine', () => {
     ];
     const state: GameState = {
       ...base,
-      turn: { seat: 1, number: 0, phase: 'play', takenCardId: null },
+      turn: { seat: 1, number: 0, phase: 'play', takenCardId: null, drawnCardId: null },
       players: base.players.map((p, i) => (i === 1 ? { ...p, hand } : p)),
     };
 
@@ -281,7 +281,7 @@ describe('GameEngine', () => {
     });
     const state: GameState = {
       ...base,
-      turn: { seat: 1, number: 3, phase: 'play', takenCardId: null },
+      turn: { seat: 1, number: 3, phase: 'play', takenCardId: null, drawnCardId: null },
       table: [{ id: 'r0-c0', kind: 'straight', suit: 'hearts', start: 1, cards: fullCards }],
       players: base.players.map((p, i) =>
         i === 1 ? { ...p, wentDownOnTurn: 1, hand: [c('rep', 6, 'hearts'), c('keep', 2, 'clubs')] } : p,
@@ -302,7 +302,7 @@ describe('GameEngine', () => {
     // Next player cannot pick up the blocked joker.
     const nextTurn: GameState = {
       ...res.state,
-      turn: { seat: 0, number: 4, phase: 'draw', takenCardId: null },
+      turn: { seat: 0, number: 4, phase: 'draw', takenCardId: null, drawnCardId: null },
     };
     expect(engine.apply(nextTurn, 'p0', { type: 'draw', source: 'discard' })).toEqual({
       ok: false,
@@ -319,7 +319,7 @@ describe('GameEngine', () => {
     const state: GameState = {
       ...base,
       roundIndex: 8,
-      turn: { seat: 1, number: 2, phase: 'play', takenCardId: null },
+      turn: { seat: 1, number: 2, phase: 'play', takenCardId: null, drawnCardId: null },
       players: base.players.map((p, i) => (i === 1 ? { ...p, hand: straight13 } : p)),
     };
     const res = engine.apply(state, 'p1', {
@@ -347,7 +347,7 @@ describe('GameEngine', () => {
 
     const tookDiscard: GameState = {
       ...base,
-      turn: { seat: 1, number: 0, phase: 'play', takenCardId: 'taken' },
+      turn: { seat: 1, number: 0, phase: 'play', takenCardId: 'taken', drawnCardId: null },
       players: base.players.map((p, i) =>
         i === 1 ? { ...p, hand: [c('taken', 3, 'clubs'), j('j0'), c('safe', 8, 'hearts')] } : p,
       ),
@@ -357,5 +357,112 @@ describe('GameEngine', () => {
     if (!tPlay.ok) return;
     // Must discard 'safe' (not 'taken' and not joker 'j0').
     expect(tPlay.state.discardPile[tPlay.state.discardPile.length - 1].id).toBe('safe');
+  });
+
+  it('honors D-018 in play phase after manual pile draw and falls back when played', () => {
+    const engine = new GameEngine(makeRng(9));
+    const base = engine.create(DEFAULT_CONFIG, ['p0', 'p1']);
+    const drawn = base.drawPile[base.drawPile.length - 1];
+    const drew = engine.apply(base, 'p1', { type: 'draw', source: 'pile' });
+    expect(drew.ok).toBe(true);
+    if (!drew.ok) return;
+    expect(drew.state.turn.drawnCardId).toBe(drawn.id);
+    // Timeout discards the pile-drawn card itself.
+    const tSame = engine.timeout(drew.state);
+    expect(tSame.ok).toBe(true);
+    if (!tSame.ok) return;
+    expect(tSame.state.discardPile[tSame.state.discardPile.length - 1].id).toBe(drawn.id);
+    // If drawn card was already played (no longer in hand), discard random non-joker.
+    const played: GameState = {
+      ...drew.state,
+      turn: { ...drew.state.turn, drawnCardId: 'gone' },
+      players: drew.state.players.map((p, i) =>
+        i === 1 ? { ...p, hand: [j('j0'), c('safe', 5, 'spades')] } : p,
+      ),
+    };
+    const tFallback = engine.timeout(played);
+    expect(tFallback.ok).toBe(true);
+    if (!tFallback.ok) return;
+    expect(tFallback.state.discardPile[tFallback.state.discardPile.length - 1].id).toBe('safe');
+  });
+
+  it('never allows picking up a joker from the discard pile and clears blockedCardIds on reshuffle', () => {
+    const engine = new GameEngine(makeRng(10));
+    const base = engine.create(DEFAULT_CONFIG, ['p0', 'p1']);
+    const withJokerTop: GameState = {
+      ...base,
+      discardPile: [...base.discardPile, j('j-top')],
+      blockedCardIds: ['old-jk'],
+    };
+    expect(engine.apply(withJokerTop, 'p1', { type: 'draw', source: 'discard' })).toEqual({
+      ok: false,
+      error: 'cardBlocked',
+    });
+    const emptyDraw: GameState = {
+      ...withJokerTop,
+      drawPile: [],
+    };
+    const reshuffled = engine.apply(emptyDraw, 'p1', { type: 'draw', source: 'pile' });
+    expect(reshuffled.ok).toBe(true);
+    if (!reshuffled.ok) return;
+    expect(reshuffled.state.blockedCardIds).toEqual([]);
+  });
+
+  it('discards joker on timeout after taking discard when only [takenCard, joker] remain', () => {
+    const engine = new GameEngine(makeRng(11));
+    const base = engine.create(DEFAULT_CONFIG, ['p0', 'p1']);
+    const state: GameState = {
+      ...base,
+      turn: { seat: 1, number: 0, phase: 'play', takenCardId: 'taken', drawnCardId: null },
+      players: base.players.map((p, i) =>
+        i === 1 ? { ...p, hand: [c('taken', 3, 'clubs'), j('j0')] } : p,
+      ),
+    };
+    const res = engine.timeout(state);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.state.discardPile[res.state.discardPile.length - 1].id).toBe('j0');
+  });
+
+  it('rejects malformed runtime actions with invalidAction', () => {
+    const engine = new GameEngine(makeRng(12));
+    const state = engine.create(DEFAULT_CONFIG, ['p0', 'p1']);
+    expect(
+      engine.apply(state, 'p1', { type: 'draw', source: 'bogus' as 'pile' }),
+    ).toEqual({ ok: false, error: 'invalidAction' });
+    expect(
+      engine.apply(state, 'p1', { type: 'nope' } as unknown as Parameters<GameEngine['apply']>[2]),
+    ).toEqual({ ok: false, error: 'invalidAction' });
+  });
+
+  it('rotates starter on nextRound and ends round on multi-card meld', () => {
+    const engine = new GameEngine(makeRng(13));
+    const base = engine.create({ preset: 'fast', wrap: false, turnLimitSeconds: null }, ['p0', 'p1']);
+    const state: GameState = {
+      ...base,
+      turn: { seat: 1, number: 2, phase: 'play', takenCardId: null, drawnCardId: null },
+      players: base.players.map((p, i) =>
+        i === 1
+          ? {
+              ...p,
+              wentDownOnTurn: 0,
+              hand: [c('a', 9, 'hearts'), c('b', 9, 'spades'), c('d', 9, 'clubs')],
+            }
+          : p,
+      ),
+    };
+    const meld = engine.apply(state, 'p1', {
+      type: 'meld',
+      combo: { kind: 'set', cardIds: ['a', 'b', 'd'] },
+    });
+    expect(meld.ok).toBe(true);
+    if (!meld.ok) return;
+    expect(meld.state.status).toBe('roundOver');
+    const next = engine.nextRound(meld.state);
+    expect(next.ok).toBe(true);
+    if (!next.ok) return;
+    expect(next.state.roundIndex).toBe(1);
+    expect(next.state.starter).toBe(0);
+    assertConserved(next.state);
   });
 });

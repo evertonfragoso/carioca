@@ -1,35 +1,39 @@
 # HANDOFF
 
 ## Task
-Game engine implementation (Prompt 4).
+Prompt 5 review fixes and D-023 rule updates.
 
 ## Status
 Completed
 
 ## Outcome
-Pure game engine implemented in `src/engine/` with shared types in `src/shared/`, minimal TypeScript + Vitest setup, and passing unit tests covering all confirmed engine rules from `RULES.md`, `DECISIONS.md`, and `CONTRACTS.md`.
+Applied all owner decisions from the Prompt 5 independent review (recorded as D-023):
+- Jokers can **never** be picked up from the discard pile (including opening discard).
+- `blockedCardIds` clears on reshuffle.
+- D-018 play-phase timeout fixed via `GameState.turn.drawnCardId` (discards pile-drawn card if still in hand; otherwise random non-joker, unless only jokers remain).
+- Added `'invalidAction'` `ErrorCode` and runtime validation (`source`, unknown `action.type`).
+- Confirmed royal straight on normal rounds may contain jokers, timeout with `[takenCard, joker]` discards joker, and multi-card play-out ends the round.
 
 ## Files changed
-- `package.json`, `package-lock.json`, `tsconfig.json`, `vitest.config.ts`: minimal TypeScript + Vitest setup (no other dependencies installed).
-- `src/shared/types.ts`, `src/shared/index.ts`: domain types, state, actions, views, events, errors, and server boundary types matching `docs/CONTRACTS.md`.
-- `src/engine/deck.ts`: 108-card deck creation, Fisher-Yates shuffle with injected `Rng`, card/hand scoring (`RULES.md` 5.5).
-- `src/engine/rounds.ts`: `fast` (8), `normal` (9), `long` (10) round presets and objectives (`RULES.md` 5.1).
-- `src/engine/combinations.ts`: pure set and straight validation (joker limits, ace high/low, A-2-...-K-A, wrap toggle, dirty/royal 13-card straights).
-- `src/engine/engine.ts`, `src/engine/index.ts`: immutable `GameEngine` (`create`, `apply`, `timeout`, `nextRound`, `view`) enforcing turn flow, discard rules (including D-020), reshuffle/redeal, going down, table play, joker replacement with blocked discard, 13-card winning play, timeouts (D-018, D-019), scoring, gameOver, and private view isolation.
-- `src/engine/engine.test.ts`: 13 Vitest tests covering rules, boundary cases, card conservation, immutability, and view isolation.
+- `docs/RULES.md`: updated section 3.1 (jokers cannot be picked up from discard).
+- `docs/DECISIONS.md`: added D-023.
+- `docs/CONTRACTS.md`: added `drawnCardId` to `GameState.turn` and `'invalidAction'` to `ErrorCode`.
+- `src/shared/types.ts`: synced `drawnCardId` and `'invalidAction'`.
+- `src/engine/engine.ts`: tracked `drawnCardId`, fixed `timeout()`, blocked all jokers on discard draw, cleared `blockedCardIds` on reshuffle, added `source` check and `default: err('invalidAction')`.
+- `src/engine/engine.test.ts`: 18 passing tests covering all new rules and fixes.
 - `docs/HANDOFF.md`: updated.
 
 ## Tests and checks
 - `npm run typecheck` (`tsc --noEmit`): pass.
-- `npm test` (`vitest run`): 1 test file passed, 13 tests passed (595ms).
+- `npm test` (`vitest run`): 1 test file passed, 18 tests passed (717ms).
 
 ## Known limitations and blockers
 - Open rule in `RULES.md` 5A: whether a game survives a server restart (server/persistence scope, not engine).
 - Server stack not approved (O-001).
 
 ## Recommended next task
-Independent game-engine review (Prompt 5) against `RULES.md`, `DECISIONS.md`, and `CONTRACTS.md`.
+Proceed to server stack approval (O-001) or bot strategies (`src/bots/`).
 
 ## Git state
-- Base commit: b52f20d
+- Base commit: ae393aa
 - Commit and push by agent: none

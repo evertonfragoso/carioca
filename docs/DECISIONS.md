@@ -91,6 +91,17 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 **Decision:** Wrap also applies to 13-card straights. A joker turned up after the deal can be taken. `CONTRACTS.md` is approved, including its assumptions and Vitest for tests.
 **Consequences:** The engine is built from `RULES.md` and `CONTRACTS.md`.
 
+### D-023 — Prompt 5 review decisions & joker discard rule (owner approved in chat, 2026-12-27)
+**Status:** Accepted (partially supersedes D-022 on opening joker pickup)
+**Decisions:**
+- Jokers can **never** be picked up from the discard pile (including the opening discard).
+- Blocked jokers remain blocked only until reshuffle.
+- D-018 timeout after manual pile draw discards the pile-drawn card (`turn.drawnCardId`) if still in hand; if already played to the table, discards a random non-joker from the remaining hand (unless only jokers remain).
+- On normal rounds, a 13-card same-suit straight created/extended via `meld`/`addCards` may contain a joker.
+- On timeout after taking discard when only `[takenCard, joker]` remain, the joker is discarded.
+- Going out by playing multiple last cards in a `meld`/`addCards` is allowed.
+- New `ErrorCode`: `'invalidAction'` for malformed runtime actions (`source`, `start`, `end`, unknown `type`).
+
 ## Open decisions
 
 - **O-001 Stack (partly open):** server, real-time transport, persistence, browser test tooling and deployment. Deferred by owner.
