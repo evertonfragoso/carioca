@@ -13,7 +13,7 @@ Completed
 
 ## Files changed
 - `src/engine/engine.ts`: action and `combos` shape checks.
-- `src/engine/engine.test.ts`: 3 new tests.
+- `tests/src/engine/engine.test.ts`: 3 new tests.
 - `src/shared/types.ts`: `BotStrategy` signature.
 - `docs/HANDOFF.md`: updated.
 
@@ -31,8 +31,21 @@ Completed
 ## Known limitations and blockers
 - None.
 
+## Review of Prompts 14 and 15 (at f8340a4)
+Type check passes, 59 tests pass. The server does not work when run.
+- Verified with `wrangler dev`: WebSocket connects, `createRoom` gets no reply. `room-do.ts` calls `acceptWebSocket` but listens with `addEventListener`; hibernation needs `webSocketMessage` and `webSocketClose` methods. The in-memory socket map also has to survive hibernation.
+- `engine.nextRound` is never called: a game cannot pass round 1.
+- Verified: a second `createRoom` on an existing code overwrites the room.
+- Verified: the host can replace a connected player with a bot (RULES 5.6).
+- `RoomDO` passes no bots to `RoomService`.
+- `alarm()` loads room `''`, so turn limits never fire.
+- `joinRoom` fails silently; `roomNotFound` and `roomFull` are never sent.
+- `nickname` and `config` are not validated.
+- `listRooms` over WebSocket returns nothing; nothing generates room codes.
+- `tsconfig.json` includes only `src`, so tests are not type checked (they pass when included).
+
 ## Recommended next task
-Prompts 14 and 15 in parallel.
+Prompt 16 (server fixes and bot wiring). Then Prompt 7 (frontend).
 
 ## Git state
 - Branch: master

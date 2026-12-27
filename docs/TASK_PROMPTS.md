@@ -158,7 +158,7 @@ Be concise. Do not claim tests passed unless they were run.
 
 Read `AGENT_GUIDELINES.md`, `RULES.md`, `DECISIONS.md`, `CONTRACTS.md`, `HANDOFF.md`.
 
-Scope: `src/engine/`, `src/shared/`.
+Scope: `src/engine/`, `src/shared/`, `tests/src/engine/`.
 - Fix the open findings in `HANDOFF.md`, tests first.
 - Apply D-027 to `BotStrategy` in `src/shared/types.ts`.
 
@@ -168,7 +168,7 @@ Done when tests and type check pass and `HANDOFF.md` is updated.
 
 Read the same documents as Prompt 13.
 
-Scope: `src/bots/` only. Implement the three levels in RULES 5.7 behind `BotStrategy`.
+Scope: `src/bots/` and `tests/src/bots/` only. Implement the three levels in RULES 5.7 behind `BotStrategy`.
 - Bots use only `PlayerView` and public events. Randomness is injected.
 - No new dependencies.
 
@@ -180,7 +180,7 @@ Write the handoff to `docs/HANDOFF_BOTS.md`.
 
 Read the same documents as Prompt 13, plus Prompt 6.
 
-Scope: `src/server/` and its configuration. This task owns `package.json` changes.
+Scope: `src/server/`, `tests/src/server/` and server configuration. This task owns `package.json` changes.
 - Cloudflare Workers, one Durable Object per room and one for the public list, WebSockets, SQLite (D-024, D-025).
 - Implement `CONTRACTS.md` section 8. Use `BotStrategy` through the interface, with a test stub.
 - Allowed new dependency: `wrangler`. Ask before adding others.
@@ -190,3 +190,22 @@ Done when Prompt 6 tests pass, including restore after restart and private-hand 
 Write the handoff to `docs/HANDOFF_SERVER.md`.
 
 For Prompts 13 to 15: never commit or push. Stop and report any missing rule or contract.
+
+## Prompt 16 — Server fixes and bot wiring
+
+Read the documents listed in `AGENT_GUIDELINES.md` section 1.
+
+Scope: `src/server/`, `src/shared/types.ts`, `tests/`, server configuration, `tsconfig.json`.
+
+- Fix every server finding in `HANDOFF.md`. Tests first.
+- Apply D-030 to D-032 and `CONTRACTS.md` section 8.
+- Wire the real bots from `src/bots/`. A game must never stall on a bot turn.
+- `joinable` is false once the game has started or the room is full.
+- Type check `tests/` too.
+- No new dependencies. Do not deploy.
+
+Done when tests and type check pass, and a script run against `wrangler dev` with real WebSockets:
+creates a room, adds bots, plays past round 1, reconnects with a token, and survives a `wrangler dev` restart.
+Keep that script in the repo and report its output. Update `HANDOFF.md`.
+
+Never commit or push. Stop and report any missing rule or contract.

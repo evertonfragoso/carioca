@@ -70,6 +70,7 @@ Do not infer missing rules from regional variants or other games. If a rule or c
 - Ask before adding any other framework or dependency.
 - Module boundaries and ownership: `CONTRACTS.md` section 1. Changes to `src/shared/` need owner approval.
 - Code style: 2-space indentation, class-based structure with centralized reusable logic, advanced but easy to read.
+- Tests live in `tests/`, mirroring source paths: `src/engine/x.ts` is tested in `tests/src/engine/x.test.ts`. No test files under `src/`.
 - Commands: `npm ci`, `npm run typecheck`, `npm test` (Node 22.13+ or 24+).
 - Run `npm install` only to change dependencies, with npm 11 or newer (`npx npm@11 install`). npm 10 strips fields from `package-lock.json`.
 

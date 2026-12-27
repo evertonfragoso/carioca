@@ -99,6 +99,8 @@ If there are not enough cards in the discard pile to perform the operation, rede
 ### 5.4 Ending a round
 A normal round ends when a player has no cards. The last card may be discarded or played. 13-card rounds end as described in 2.2.
 
+After a round, the next one starts when every player has closed the results screen. Bots and disconnected players count as closed.
+
 ### 5.5 Scoring
 Cards left in hand: 2-9 = 5 each; 10, J, Q, K = 10; A = 20; joker = 50.
 Lowest total after the last round wins. No bonuses. Ties share the win.
@@ -111,6 +113,8 @@ Lowest total after the last round wins. No bonuses. Ties share the win.
 - A replaced player who reconnects may rejoin and take over from the bot.
 - The host chooses whether a room is public or private. Default: private.
 - A game in progress survives a server restart.
+- The server generates room codes.
+- The public list shows full and in-progress rooms; a started game cannot be joined. Rooms with no connected human are not listed.
 
 ### 5.7 Bot levels
 - Easy: random legal moves, and goes down when it can.

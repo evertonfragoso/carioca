@@ -15,7 +15,7 @@ Completed. Not committed or pushed.
 - `src/bots/moves.ts` - legal draw/discard/table-move generation, go-down search for combo, dirty-straight and royal-straight objectives.
 - `src/bots/bots.ts` - `EasyBot`, `MediumBot`, `HardBot`, `createBot`, objective-keeping heuristics and hard discard tracking.
 - `src/bots/index.ts` - exports.
-- `src/bots/bot.test.ts` - behaviour tests and seeded full-game simulations.
+- `tests/src/bots/bot.test.ts` - behaviour tests and seeded full-game simulations.
 - `docs/HANDOFF_BOTS.md` - this handoff.
 
 ## Implementation notes

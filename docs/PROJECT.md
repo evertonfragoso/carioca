@@ -27,7 +27,7 @@ Order of work:
 1. Game rules: done.
 2. Architecture and contracts: done.
 3. Game engine: done and reviewed; open findings are in `HANDOFF.md`.
-4. Bots and multiplayer server: next.
+4. Bots: done. Multiplayer server: written, not yet working; see `HANDOFF.md`.
 5. Player-facing interface.
 6. End-to-end integration and quality assurance.
 

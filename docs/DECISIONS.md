@@ -127,6 +127,26 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 **Decision:** Vite for the frontend build, Playwright for browser tests.
 **Consequences:** No other build or browser test tool without approval.
 
+### D-029 — Dedicated tests folder
+**Status:** Accepted
+**Decision:** Tests live in `tests/`, mirroring source paths (`tests/src/<module>/`).
+**Consequences:** No test files under `src/`.
+
+### D-030 — Next round
+**Status:** Accepted
+**Decision:** The next round starts when every player has closed the results screen. Bots and disconnected players count as closed.
+**Consequences:** New `continue` client message. The server calls `engine.nextRound`.
+
+### D-031 — Room codes and HTTP routes
+**Status:** Accepted
+**Decision:** The server generates room codes. `POST /rooms` creates one and `GET /rooms` lists public rooms.
+**Consequences:** `listRooms` is removed from `ClientMessage`.
+
+### D-032 — Public room list
+**Status:** Accepted
+**Decision:** Full and in-progress rooms stay listed; started rooms cannot be joined. A room with no connected human (empty, abandoned or bots only) is delisted.
+**Consequences:** Listed rooms carry `joinable`. The saved game is kept and relisted on reconnect.
+
 ## Open decisions
 
 - **O-010 Operations:** domain, monitoring and release process.

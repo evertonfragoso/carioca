@@ -1,6 +1,6 @@
 # Carioca - Engine Contracts
 
-**Status:** Approved (D-022), amended by D-023 and D-027. `RULES.md` wins over this file.
+**Status:** Approved (D-022), amended by D-023, D-027 and D-030 to D-032. `RULES.md` wins over this file.
 
 ## 1. Modules and ownership
 
@@ -166,7 +166,7 @@ export type BotLevel = 'easy' | 'medium' | 'hard';
 export type ClientMessage =
   | { type: 'createRoom'; nickname: string; isPublic: boolean; config: GameConfig }
   | { type: 'joinRoom'; code: string; nickname: string; token?: string }
-  | { type: 'listRooms' }
+  | { type: 'continue' } // closed the round results
   | { type: 'startGame' }
   | { type: 'addBot'; level: BotLevel; replaces?: PlayerId }
   | { type: 'action'; action: Action; version: number };
@@ -181,9 +181,14 @@ export interface RoomInfo {
 export type ServerMessage =
   | { type: 'joined'; playerId: PlayerId; token: string }
   | { type: 'room'; room: RoomInfo }
-  | { type: 'rooms'; rooms: { code: string; players: number }[] }
   | { type: 'view'; view: PlayerView; events: GameEvent[] }
   | { type: 'error'; code: ErrorCode | 'roomNotFound' | 'roomFull' | 'notHost' | 'staleVersion' };
+
+// HTTP (D-031): POST /rooms -> { code }, GET /rooms -> RoomList.
+// A room socket is /rooms/:code/ws; createRoom is valid once, on a freshly issued code.
+export interface RoomList {
+  rooms: { code: string; players: number; joinable: boolean }[];
+}
 
 export interface BotStrategy {
   choose(view: PlayerView, events: readonly GameEvent[]): Action; // events: this round's public events (D-027)
@@ -198,6 +203,8 @@ export interface BotStrategy {
 - Save after every accepted change (D-025). Turn timers use Durable Object alarms, not in-memory timers.
 
 ## 9. Test strategy (Vitest)
+
+Tests live in `tests/`, mirroring source paths (D-029). The owner of a `src/` folder also owns its `tests/src/` folder.
 
 - Table tests for every combination rule: valid, invalid, boundary.
 - Invariant after every action: exactly 108 unique card ids across hands, piles and table.

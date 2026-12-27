@@ -19,7 +19,7 @@ Implemented `src/server/` and `wrangler.toml` against `CONTRACTS.md` section 8, 
 - `src/server/room-do.ts`: `RoomDO` Durable Object wrapping `RoomService` with WebSockets and `alarm()`.
 - `src/server/worker.ts`: Worker entry point routing `/rooms` (GET) and `/rooms/:code/ws` (WebSocket).
 - `src/server/index.ts`: barrel exports.
-- `src/server/server.test.ts`: 3 Vitest suites covering room lifecycle, server authority, private-hand isolation, token secrecy, disconnect pause, host migration, bot stub integration, reconnect reclaim, alarm timeout, and restart restore (D-025).
+- `tests/src/server/server.test.ts`: 3 Vitest suites covering room lifecycle, server authority, private-hand isolation, token secrecy, disconnect pause, host migration, bot stub integration, reconnect reclaim, alarm timeout, and restart restore (D-025).
 - `docs/HANDOFF_SERVER.md`: this file.
 
 ## Tests and checks
