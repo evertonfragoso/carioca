@@ -245,6 +245,9 @@ export class GameEngine {
             return err('objectiveNotMet');
           }
           const c = action.combos[0];
+          if (!Array.isArray(c.cardIds) || !isValidRank(c.start)) {
+            return err('invalidAction');
+          }
           const taken = takeCardsFromHand(player.hand, c.cardIds);
           if (!taken) return err('cardNotInHand');
           const valid = validateStraight(taken.cards, c.start, {
@@ -271,11 +274,18 @@ export class GameEngine {
         }
 
         // Normal combos objective: exact counts, 3-card sets and 4-card straights.
+        if (!Array.isArray(action.combos)) return err('invalidAction');
         let sets = 0;
         let straights = 0;
         for (const c of action.combos) {
+          if (!c || !Array.isArray(c.cardIds)) return err('invalidAction');
           if (c.kind === 'set') sets++;
-          else straights++;
+          else if (c.kind === 'straight') {
+            if (!isValidRank(c.start)) return err('invalidAction');
+            straights++;
+          } else {
+            return err('invalidAction');
+          }
         }
         if (sets !== objective.sets || straights !== objective.straights) {
           return err('objectiveNotMet');
@@ -326,6 +336,9 @@ export class GameEngine {
         if (player.wentDownOnTurn === next.turn.number) return err('tooSoonAfterGoingDown');
 
         const c = action.combo;
+        if (!c || !Array.isArray(c.cardIds)) return err('invalidAction');
+        if (c.kind !== 'set' && c.kind !== 'straight') return err('invalidAction');
+        if (c.kind === 'straight' && !isValidRank(c.start)) return err('invalidAction');
         const taken = takeCardsFromHand(player.hand, c.cardIds);
         if (!taken) return err('cardNotInHand');
 
@@ -352,6 +365,8 @@ export class GameEngine {
         if (next.turn.phase !== 'play') return err('wrongPhase');
         if (player.wentDownOnTurn === null) return err('notDown');
         if (player.wentDownOnTurn === next.turn.number) return err('tooSoonAfterGoingDown');
+        if (!Array.isArray(action.cardIds)) return err('invalidAction');
+        if (!isValidEnd(action.end)) return err('invalidAction');
         if (action.cardIds.length === 0) return err('invalidCombination');
 
         const combo = next.table.find((c) => c.id === action.comboId);
@@ -393,6 +408,7 @@ export class GameEngine {
         if (next.turn.phase !== 'play') return err('wrongPhase');
         if (player.wentDownOnTurn === null) return err('notDown');
         if (player.wentDownOnTurn === next.turn.number) return err('tooSoonAfterGoingDown');
+        if (!isValidEnd(action.end)) return err('invalidAction');
 
         const combo = next.table.find((c) => c.id === action.comboId);
         if (!combo) return err('unknownCombination');

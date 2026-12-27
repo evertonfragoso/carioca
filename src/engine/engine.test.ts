@@ -442,6 +442,34 @@ describe('GameEngine', () => {
     expect(
       engine.apply(state, 'p1', { type: 'nope' } as unknown as Parameters<GameEngine['apply']>[2]),
     ).toEqual({ ok: false, error: 'invalidAction' });
+
+    const playState: GameState = {
+      ...state,
+      turn: { seat: 1, number: 2, phase: 'play', takenCardId: null, drawnCardId: null },
+      players: state.players.map((p, i) => (i === 1 ? { ...p, wentDownOnTurn: 0 } : p)),
+    };
+    expect(
+      engine.apply(playState, 'p1', {
+        type: 'meld',
+        combo: { kind: 'straight', start: 14 as Rank, cardIds: ['a', 'b', 'c', 'd'] },
+      }),
+    ).toEqual({ ok: false, error: 'invalidAction' });
+    expect(
+      engine.apply(playState, 'p1', {
+        type: 'addCards',
+        comboId: 'r0-c0',
+        cardIds: ['a'],
+        end: 'middle' as 'low',
+      }),
+    ).toEqual({ ok: false, error: 'invalidAction' });
+    expect(
+      engine.apply(playState, 'p1', {
+        type: 'replaceJoker',
+        comboId: 'r0-c0',
+        cardId: 'a',
+        end: 'middle' as 'low',
+      }),
+    ).toEqual({ ok: false, error: 'invalidAction' });
   });
 
   it('rotates starter on nextRound and ends round on multi-card meld', () => {
