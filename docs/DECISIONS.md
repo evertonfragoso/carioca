@@ -94,7 +94,7 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 ### D-023 — Prompt 5 review decisions & joker discard rule (owner approved in chat, 2026-12-27)
 **Status:** Accepted (partially supersedes D-022 on opening joker pickup)
 **Decisions:**
-- Jokers can **never** be picked up from the discard pile (including the opening discard).
+- Jokers can **only** be picked up from the discard pile when it is the opening discard on the first draw of the round (not a player discard).
 - Blocked jokers remain blocked only until reshuffle.
 - D-018 timeout after manual pile draw discards the pile-drawn card (`turn.drawnCardId`) if still in hand; if already played to the table, discards a random non-joker from the remaining hand (unless only jokers remain).
 - On normal rounds, a 13-card same-suit straight created/extended via `meld`/`addCards` may contain a joker.

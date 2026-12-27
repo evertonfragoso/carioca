@@ -38,7 +38,7 @@ The engine must distinguish an ordinary turn from the winning action of laying d
 ## 3. Cards and combinations
 
 ### 3.1 Deck and deal
-Two 52-card decks plus 4 jokers (108 cards). Each player is dealt 12 cards, then one card is turned face up to start the discard pile. A joker on top of the discard pile can never be picked up (including the opening discard).
+Two 52-card decks plus 4 jokers (108 cards). Each player is dealt 12 cards, then one card is turned face up to start the discard pile. A joker on top of the discard pile can be picked up only when it is the opening discard on the first draw of the round; a joker discarded by a player can never be picked up.
 
 ### 3.2 Set ("trio")
 Three or more cards of one rank, any suits, duplicates allowed. At most one joker. A set on the table can grow with cards of the same rank.

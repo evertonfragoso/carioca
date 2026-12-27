@@ -220,7 +220,10 @@ export class GameEngine {
         } else {
           if (next.discardPile.length === 0) return err('wrongPhase');
           const top = next.discardPile[next.discardPile.length - 1];
-          if (top.joker || next.blockedCardIds.includes(top.id)) return err('cardBlocked');
+          const isOpeningDiscard = next.turn.number === 0 && next.discardPile.length === 1;
+          if ((top.joker && !isOpeningDiscard) || next.blockedCardIds.includes(top.id)) {
+            return err('cardBlocked');
+          }
           next.discardPile.pop();
           player.hand.push(top);
           next.turn.phase = 'play';

@@ -386,20 +386,29 @@ describe('GameEngine', () => {
     expect(tFallback.state.discardPile[tFallback.state.discardPile.length - 1].id).toBe('safe');
   });
 
-  it('never allows picking up a joker from the discard pile and clears blockedCardIds on reshuffle', () => {
+  it('allows opening joker pickup on first draw only, blocks player-discarded jokers, and clears blockedCardIds on reshuffle', () => {
     const engine = new GameEngine(makeRng(10));
     const base = engine.create(DEFAULT_CONFIG, ['p0', 'p1']);
-    const withJokerTop: GameState = {
+    const openingJoker: GameState = {
       ...base,
+      turn: { ...base.turn, number: 0, phase: 'draw' },
+      discardPile: [j('j-open')],
+      blockedCardIds: [],
+    };
+    const tookOpening = engine.apply(openingJoker, 'p1', { type: 'draw', source: 'discard' });
+    expect(tookOpening.ok).toBe(true);
+    const playerDiscardedJoker: GameState = {
+      ...base,
+      turn: { ...base.turn, number: 1, phase: 'draw' },
       discardPile: [...base.discardPile, j('j-top')],
       blockedCardIds: ['old-jk'],
     };
-    expect(engine.apply(withJokerTop, 'p1', { type: 'draw', source: 'discard' })).toEqual({
+    expect(engine.apply(playerDiscardedJoker, 'p1', { type: 'draw', source: 'discard' })).toEqual({
       ok: false,
       error: 'cardBlocked',
     });
     const emptyDraw: GameState = {
-      ...withJokerTop,
+      ...playerDiscardedJoker,
       drawPile: [],
     };
     const reshuffled = engine.apply(emptyDraw, 'p1', { type: 'draw', source: 'pile' });
