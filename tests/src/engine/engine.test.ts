@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Action, Card, Combination, GameConfig, GameState, Rank, Rng, Suit } from '../shared/index.js';
+import type { Action, Card, Combination, GameConfig, GameState, Rank, Rng, Suit } from '../../../src/shared/index.js';
 import {
   GameEngine,
   cardPoints,
@@ -8,7 +8,7 @@ import {
   scoreHand,
   validateSet,
   validateStraight,
-} from './index.js';
+} from '../../../src/engine/index.js';
 
 function makeRng(seed = 42): Rng {
   let s = seed >>> 0;

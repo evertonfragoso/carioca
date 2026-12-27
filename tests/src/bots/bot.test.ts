@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { GameEngine } from '../engine/index.js';
-import { createBot, EasyBot, HardBot, MediumBot } from './index.js';
 import type {
   BotLevel,
   Card,
@@ -13,7 +11,9 @@ import type {
   Rank,
   Rng,
   Suit,
-} from '../shared/index.js';
+} from '../../../src/shared/index.js';
+import { GameEngine } from '../../../src/engine/index.js';
+import { createBot, EasyBot, HardBot, MediumBot } from '../../../src/bots/index.js';
 
 function makeRng(seed: number): Rng {
   let s = seed >>> 0;

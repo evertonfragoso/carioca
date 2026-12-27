@@ -8,9 +8,9 @@ import type {
   PlayerView,
   Rng,
   ServerMessage,
-} from '../shared/index.js';
-import { RoomService } from './room-core.js';
-import type { RoomSnapshot, RoomStore } from './storage.js';
+} from '../../../src/shared/index.js';
+import { RoomService } from '../../../src/server/room-core.js';
+import type { RoomSnapshot, RoomStore } from '../../../src/server/storage.js';
 
 function makeRng(seed = 7): Rng {
   let s = seed >>> 0;
