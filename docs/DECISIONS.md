@@ -102,11 +102,34 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 - Going out by playing multiple last cards in a `meld`/`addCards` is allowed.
 - New `ErrorCode`: `'invalidAction'` for malformed runtime actions (`source`, `start`, `end`, unknown `type`).
 
+### D-024 — Server stack
+**Status:** Accepted
+**Decision:** Cloudflare Workers with Durable Objects: one per room plus one for the public room list, WebSockets, SQLite storage, deployed with `wrangler` by the owner.
+**Consequences:** `src/server/` may start. The engine stays free of Cloudflare code.
+
+### D-025 — Games survive restarts
+**Status:** Accepted
+**Decision:** A game in progress survives a server restart.
+**Consequences:** The server saves room and game state after every accepted change, and keeps nothing essential only in memory.
+
+### D-026 — Bot levels
+**Status:** Accepted
+**Decision:** See RULES 5.7.
+**Consequences:** Bots see only what a human player sees.
+
+### D-027 — Bot contract receives public events
+**Status:** Accepted
+**Decision:** `BotStrategy.choose(view, events)`. The server saves the current round's public events and passes them in.
+**Consequences:** Bots hold no essential memory. `src/shared/` changes accordingly.
+
+### D-028 — Build and browser test tools
+**Status:** Accepted
+**Decision:** Vite for the frontend build, Playwright for browser tests.
+**Consequences:** No other build or browser test tool without approval.
+
 ## Open decisions
 
-- **O-001 Stack (partly open):** server, real-time transport, persistence, browser test tooling and deployment. Deferred by owner.
-- **O-009 Persistence:** survival across server restart, return after disconnect. Accounts are deferred.
-- **O-010 Deployment and operations.**
+- **O-010 Operations:** domain, monitoring and release process.
 - **O-011 Rule gaps:** see RULES 5A.
 
 ## Decision record format

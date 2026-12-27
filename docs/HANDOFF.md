@@ -29,11 +29,14 @@ Applied all owner decisions from Prompt 5 and fixed the rerun defects:
 - `npm test` (`vitest run`): 1 test file passed, 18 tests passed.
 
 ## Known limitations and blockers
-- Open rule in `RULES.md` 5A: whether a game survives a server restart.
-- Server stack not approved (O-001).
+- `src/shared/types.ts` does not yet match the D-027 bot contract.
+
+## Open findings (docs review)
+- `GameEngine.apply` throws instead of returning `invalidAction` for a `null` action, and for `goDown` without `combos` in 13-card rounds.
+- No test covers a successful `addCards`, or a `replaceJoker` that moves the joker to an end.
 
 ## Recommended next task
-Proceed to server stack approval (O-001) or bot strategies (`src/bots/`).
+Prompt 13, then Prompts 14 and 15 in parallel.
 
 ## Git state
 - Base commit: 31a9269

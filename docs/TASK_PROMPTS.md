@@ -231,3 +231,40 @@ Include:
 - Current branch/commit and working-tree status, if available.
 
 Be concise. Do not claim tests passed unless they were run.
+
+## Prompt 13 — Engine fixes and bot contract (run first, alone)
+
+Read `AGENT_GUIDELINES.md`, `RULES.md`, `DECISIONS.md`, `CONTRACTS.md`, `HANDOFF.md`.
+
+Scope: `src/engine/`, `src/shared/`.
+- Fix the open findings in `HANDOFF.md`, tests first.
+- Apply D-027 to `BotStrategy` in `src/shared/types.ts`.
+
+Done when tests and type check pass and `HANDOFF.md` is updated.
+
+## Prompt 14 — Bots (parallel with Prompt 15)
+
+Read the same documents as Prompt 13.
+
+Scope: `src/bots/` only. Implement the three levels in RULES 5.7 behind `BotStrategy`.
+- Bots use only `PlayerView` and public events. Randomness is injected.
+- No new dependencies.
+
+Done when seeded full games with 2 to 4 bots finish for every preset, every chosen action is legal,
+and tests show each level's described behaviour.
+Write the handoff to `docs/HANDOFF_BOTS.md`.
+
+## Prompt 15 — Server (parallel with Prompt 14)
+
+Read the same documents as Prompt 13, plus Prompt 6.
+
+Scope: `src/server/` and its configuration. This task owns `package.json` changes.
+- Cloudflare Workers, one Durable Object per room and one for the public list, WebSockets, SQLite (D-024, D-025).
+- Implement `CONTRACTS.md` section 8. Use `BotStrategy` through the interface, with a test stub.
+- Allowed new dependency: `wrangler`. Ask before adding others.
+- Do not deploy.
+
+Done when Prompt 6 tests pass, including restore after restart and private-hand isolation.
+Write the handoff to `docs/HANDOFF_SERVER.md`.
+
+For Prompts 13 to 15: never commit or push. Stop and report any missing rule or contract.

@@ -110,9 +110,15 @@ Lowest total after the last round wins. No bonuses. Ties share the win.
 - A disconnect outside the player's turn does not stop play. The game pauses when their turn comes.
 - A replaced player who reconnects may rejoin and take over from the bot.
 - The host chooses whether a room is public or private. Default: private.
+- A game in progress survives a server restart.
+
+### 5.7 Bot levels
+- Easy: random legal moves, and goes down when it can.
+- Medium: keeps the cards that help the current objective.
+- Hard: Medium, plus tracks discards to avoid feeding opponents.
 
 ## 5A. Open rules (do not implement by guessing)
-- Whether a game survives a server restart.
+- None currently.
 
 ## 6. Rule-change procedure
 
