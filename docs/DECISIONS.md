@@ -130,7 +130,6 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 ## Open decisions
 
 - **O-010 Operations:** domain, monitoring and release process.
-- **O-011 Rule gaps:** see RULES 5A.
 
 ## Decision record format
 

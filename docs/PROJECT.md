@@ -23,24 +23,23 @@ Do not add features merely because they are common in other card games. The appr
 
 ## 3. Project status and scope
 
-This is a greenfield project. There is no existing application architecture to preserve and no legacy implementation to inspect.
-
-The initial implementation should establish, in order:
-1. A complete and approved game-rules specification.
-2. A technical architecture and interface contracts.
-3. A tested game engine.
-4. Multiplayer server behavior.
+Order of work:
+1. Game rules: done.
+2. Architecture and contracts: done.
+3. Game engine: done and reviewed; open findings are in `HANDOFF.md`.
+4. Bots and multiplayer server: next.
 5. Player-facing interface.
 6. End-to-end integration and quality assurance.
 
-The exact initial release scope, supported deployment environment, and hosting provider have not yet been approved. Do not silently make product commitments about them.
+Accounts are not part of the first release.
 
 ## 4. Technical direction
 
 Approved: **TypeScript** (engine and app), **React** (frontend) and **Vitest** (tests).
-Not yet approved: server runtime, real-time transport, persistence, browser test tooling, deployment.
+Server: **Cloudflare Workers + Durable Objects** (WebSockets, SQLite storage, `wrangler` deploys).
+Tooling: **Vite** (build), **Playwright** (browser tests).
 
-The pure game engine may start. Server work waits for the rest of the stack. Prefer mature, low-cost or free-tier-friendly options.
+Prefer mature, low-cost or free-tier-friendly options.
 
 ## 5. Language and localization
 

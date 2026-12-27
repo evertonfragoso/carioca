@@ -1,6 +1,6 @@
 # Carioca - Engine Contracts
 
-**Status:** Approved (D-022). `RULES.md` wins over this file.
+**Status:** Approved (D-022), amended by D-023 and D-027. `RULES.md` wins over this file.
 
 ## 1. Modules and ownership
 
@@ -9,7 +9,7 @@
 | `src/shared/` | Types and protocol messages | nothing |
 | `src/engine/` | Pure rules | `shared` |
 | `src/bots/` | Bot strategies | `shared`, `engine` |
-| `src/server/` | Rooms, timers, persistence (blocked by O-001) | all but `client` |
+| `src/server/` | Rooms, timers, persistence (Cloudflare Workers, Durable Objects) | all but `client` |
 | `src/client/` | React UI, `i18n/es-CL.ts` | `shared` |
 
 One agent owns one folder at a time. Changes to `src/shared/` need owner approval.
@@ -158,7 +158,7 @@ export type ErrorCode =
   | 'unknownCombination' | 'invalidAction';
 ```
 
-## 8. Server boundary (transport not chosen)
+## 8. Server boundary (WebSockets, D-024)
 
 ```ts
 export type BotLevel = 'easy' | 'medium' | 'hard';
@@ -186,15 +186,16 @@ export type ServerMessage =
   | { type: 'error'; code: ErrorCode | 'roomNotFound' | 'roomFull' | 'notHost' | 'staleVersion' };
 
 export interface BotStrategy {
-  choose(view: PlayerView): Action; // sees only what a human sees
+  choose(view: PlayerView, events: readonly GameEvent[]): Action; // events: this round's public events (D-027)
 }
 ```
 
 - The server takes the player identity from the connection, never from a message.
 - A stale `version` is rejected. This handles double clicks and races.
 - The server owns timers, pause, host migration and bot takeover.
-- Persistence: the server saves `GameState` and `RoomInfo` behind `load(code)` / `save(code, data)`. The engine stores nothing.
+- Persistence: the server saves `GameState`, `RoomInfo` and the round's public events behind `load(code)` / `save(code, data)`. The engine stores nothing.
 - `token` is secret and used only to reclaim a seat.
+- Save after every accepted change (D-025). Turn timers use Durable Object alarms, not in-memory timers.
 
 ## 9. Test strategy (Vitest)
 

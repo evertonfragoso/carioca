@@ -1,94 +1,16 @@
 # Carioca — Reusable Agent Task Prompts
 
-Use these prompts with `AGENT_GUIDELINES.md`. Carioca is greenfield: agents must not rely on a previous repository, or undocumented implementation details.
+Use these prompts with `AGENT_GUIDELINES.md`. Agents must not rely on any other repository or on undocumented implementation details.
 
 ## Prompt 0 — Project orientation
 
-Read:
-- `AGENT_GUIDELINES.md`
-- `PROJECT.md`
-- `RULES.md`
-- `DECISIONS.md`
-- `HANDOFF.md`, if present
+Follow `AGENT_GUIDELINES.md` section 1. Do not modify files.
 
-Inspect only the current Carioca project.
+Report what is implemented, what is undecided, risks and blockers, and the smallest sensible next task.
 
-Do not modify files.
+## Prompts 1 to 4 — Completed
 
-Report:
-1. What is already implemented.
-2. What is documented and approved.
-3. What remains undecided.
-4. Risks, blockers, and missing contracts.
-5. The smallest sensible next task.
-
-Do not assume an external or previous repository exists.
-
-## Prompt 1 — Rules clarification and specification
-
-Objective: turn the owner's confirmed game rules into a complete, testable specification.
-
-Use `RULES.md` and `DECISIONS.md` as the starting point.
-
-Do not invent rules. Identify each missing rule that blocks implementation, explain its impact, and ask the owner for a decision. Keep confirmed rules separate from proposals.
-
-Deliver an updated rules specification and a concise list of unresolved owner questions. Do not implement the game engine in this task.
-
-## Prompt 2 — Technical architecture proposal
-
-The project is greenfield and its stack has not yet been approved.
-
-Propose a minimal architecture suitable for a multiplayer Carioca game, considering:
-- Free-tier and low-cost operation.
-- Server-authoritative rules.
-- Private player hands and public game state.
-- Real-time multiplayer.
-- Persistence requirements, once confirmed.
-- Automated testing.
-- Maintainability and low dependency count.
-
-Compare only a small number of viable options. Recommend one and explain trade-offs. Do not install dependencies or begin implementation. Wait for owner approval and then record the approved stack in `DECISIONS.md` and `PROJECT.md`.
-
-## Prompt 3 — Contracts and implementation plan
-
-Using the approved rules and technical stack, define:
-- Core domain models.
-- Game-state lifecycle.
-- Engine interfaces.
-- Server/client boundaries.
-- Network event contracts.
-- Validation and error model.
-- Persistence boundaries.
-- Test strategy.
-- File/module ownership for parallel agents.
-
-Do not create speculative abstractions. Do not implement features. Identify unresolved dependencies and obtain approval where needed.
-
-## Prompt 4 — Game engine implementation
-
-Implement the approved pure game engine against the approved rules and contracts.
-
-Prioritize:
-- Card/deck representation.
-- Combination validation.
-- Objective validation.
-- Legal action validation.
-- Drawing and discarding.
-- Objective-dependent turn completion.
-- Round progression.
-- Scoring, once fully specified.
-- Game completion, once fully specified.
-
-Mandatory confirmed behavior:
-- Every ordinary turn requires exactly one discard, including in normal rounds, Crazy Straight, and Royal Straight. Drawing a 13th card does not waive this requirement.
-- Crazy Straight and Royal Straight require a complete 13-card straight. A player keeps and lays down all 13 cards only when that straight is complete; laying it down wins the round. There is no blanket no-discard exception.
-- At most one joker in a set.
-- At most one joker in a straight.
-- When the draw pile is exhausted, reshuffle the discard pile while preserving the top discard card.
-
-Do not invent unspecified rules. Stop and ask the owner when a missing rule affects behavior.
-
-Keep the engine independent of UI and transport layers. Add focused tests for valid, invalid, boundary, and invariant cases. Update the handoff.
+Rules, architecture, contracts and the game engine are done. See `RULES.md`, `DECISIONS.md` and `CONTRACTS.md`.
 
 ## Prompt 5 — Independent game-engine review
 

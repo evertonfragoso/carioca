@@ -1,17 +1,18 @@
 # Carioca — Agent Guidelines
 
-## 1. Start from this project, not another repository
+## 1. Before every action
 
-Carioca is a greenfield project. Assume you have no access to Escova or any other previous codebase. Do not refer to an old branch, inherited architecture, existing source files, or undocumented prior behavior.
+Clone `github.com/evertonfragoso/carioca` if needed, then `git pull` before every action.
 
-Read the relevant Carioca project documents before starting:
-- `PROJECT.md`
-- `RULES.md`
-- `DECISIONS.md`
-- `HANDOFF.md`, if present
-- The task-specific specification and contracts, if present
+Work only from this repository. Assume no access to any other codebase.
 
-If a required document is absent, report that fact. Do not invent its contents.
+Read before starting:
+- `PROJECT.md`, `RULES.md`, `DECISIONS.md`, `CONTRACTS.md`
+- `HANDOFF.md`, and `HANDOFF_BOTS.md` or `HANDOFF_SERVER.md` if present
+- Your prompt in `TASK_PROMPTS.md`
+
+`RULES.md` wins over `CONTRACTS.md`. A later decision wins over an earlier one.
+If a required document is absent, report it. Do not invent its contents.
 
 ## 2. Authority
 
@@ -55,34 +56,21 @@ Graphify is available locally to the owner, not necessarily to agents. The owner
 
 ## 6. Rules are explicit, not inferred
 
-`RULES.md` and accepted entries in `DECISIONS.md` are authoritative.
+`RULES.md` and accepted entries in `DECISIONS.md` are authoritative. Rules are not repeated here.
 
-Important confirmed rules:
-- Every ordinary turn requires exactly one discard, including in normal rounds, Crazy Straight, and Royal Straight. Drawing a 13th card does not waive the discard requirement.
-- Crazy Straight and Royal Straight require a complete 13-card straight. A player keeps and lays down all 13 cards only when that straight is complete; laying it down wins the round. These rounds do not have a general no-discard exception.
-- At most one joker in a set.
-- At most one joker in a straight.
-- When the draw pile is exhausted, reshuffle the discard pile while preserving its top card.
-
-Do not infer missing rules from regional variants or other games. If a missing rule affects implementation:
+Do not infer missing rules from regional variants or other games. If a rule or contract is missing or wrong:
 1. Stop before implementing dependent behavior.
-2. State the ambiguity.
-3. Explain the implementation impact.
-4. Offer a proposed default and reason, clearly labeled as a proposal.
-5. Wait for owner approval.
+2. State the gap and its impact.
+3. Offer a default, clearly labeled as a proposal.
+4. Wait for owner approval. The owner records decisions in a separate documentation chat.
 
-## 7. Technical approach
+## 7. Stack and code
 
-TypeScript and React are approved. The server stack is not; do not begin server implementation until the owner approves it and the architecture.
-
-When asked to propose a stack:
-- Prefer simple, mature, low-cost technology.
-- Consider free-tier constraints.
-- Minimize dependencies and operational complexity.
-- Explain trade-offs briefly.
-- Record the owner's approved choice in `DECISIONS.md` and `PROJECT.md`.
-
-Once approved, follow the documented architecture and contracts. Do not introduce a second framework or major dependency without justification and approval.
+- Approved: TypeScript, React, Vite, Vitest, Playwright, Cloudflare Workers with Durable Objects (WebSockets, SQLite, `wrangler`).
+- Ask before adding any other framework or dependency.
+- Module boundaries and ownership: `CONTRACTS.md` section 1. Changes to `src/shared/` need owner approval.
+- Code style: 2-space indentation, class-based structure with centralized reusable logic, advanced but easy to read.
+- Commands: `npm install`, `npm run typecheck`, `npm test` (Node 22.13+ or 24+).
 
 ## 8. Engineering practices
 
@@ -120,15 +108,16 @@ Before reporting completion:
 2. Run relevant tests and checks.
 3. Confirm no unrelated changes.
 4. Update relevant documentation.
-5. Update `HANDOFF.md`.
+5. Update `HANDOFF.md` (parallel tasks use the file named in their prompt).
 6. Report actual commands and results.
 7. Identify anything the owner should review.
+8. Deliver changed files as a downloadable zip and propose a commit message.
 
 The owner then reviews the code and runs Graphify locally.
 
 ## 11. Git and publishing
 
-- Do not push to GitHub.
+- Never commit or push.
 - Do not merge branches.
 - Do not rewrite Git history.
 - Do not deploy or publish releases.
