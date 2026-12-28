@@ -128,13 +128,108 @@ test('creates a room, adds a bot, starts a game and reconnects with the saved to
   await expect(page.getByText('Bot (Fácil)', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Iniciar partida' }).click();
-  await expect(page.getByRole('heading', { name: 'Partida iniciada' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mesa de juego' })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Partida iniciada' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mesa de juego' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Salir' }).click();
   await expect(page.getByRole('heading', { name: 'Salas públicas' })).toBeVisible();
+});
+
+test('plays a round against a bot from the deal to the next round on a phone viewport', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto(webUrl);
+
+  await page.getByLabel('Apodo').fill('Ana');
+  await page.getByRole('button', { name: 'Crear sala' }).click();
+  await expect(page.getByRole('heading', { name: 'Sala de espera' })).toBeVisible();
+
+  await page.getByLabel('Nivel del bot').selectOption('medium');
+  await page.getByRole('button', { name: 'Agregar bot' }).click();
+  await expect(page.getByText('Bot (Medio)', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Iniciar partida' }).click();
+  await expect(page.getByRole('heading', { name: 'Mesa de juego' })).toBeVisible();
+  await expect(page.getByText('Ronda 1', { exact: true })).toBeVisible();
+
+  const drawPile = page.getByRole('button', { name: /^Mazo de robo/ });
+  const discardButton = page.getByRole('button', { name: 'Botar', exact: true });
+  const resultsHeading = page.getByRole('heading', { name: 'Resultados de la ronda' });
+  const deadline = Date.now() + 110_000;
+
+  while (Date.now() < deadline) {
+    if (await resultsHeading.isVisible()) break;
+    if (await drawPile.isEnabled()) {
+      await drawPile.click();
+      await expect(drawPile).toBeDisabled();
+      const normalCard = page.locator('[data-hand-card]:not([data-joker="true"])').first();
+      const chosen =
+        (await normalCard.count()) > 0 ? normalCard : page.locator('[data-hand-card]').first();
+      await chosen.click();
+      await expect(discardButton).toBeEnabled();
+      await discardButton.click();
+      await expect(discardButton).toBeDisabled();
+      continue;
+    }
+    await page.waitForTimeout(50);
+  }
+
+  await expect(resultsHeading).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/^Ganador de la ronda:/)).toBeVisible();
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Mesa de juego' })).toBeVisible();
+  await expect(page.getByText('Ronda 2', { exact: true })).toBeVisible();
+});
+
+test('reorders the hand and discards by dragging with pointer events', async ({ page }) => {
+  await page.goto(webUrl);
+  await page.getByLabel('Apodo').fill('Ana');
+  await page.getByRole('button', { name: 'Crear sala' }).click();
+  await expect(page.getByRole('heading', { name: 'Sala de espera' })).toBeVisible();
+  await page.getByRole('button', { name: 'Agregar bot' }).click();
+  await expect(page.getByText('Bot (Fácil)', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Iniciar partida' }).click();
+
+  const drawPile = page.getByRole('button', { name: /^Mazo de robo/ });
+  await expect(drawPile).toBeEnabled({ timeout: 10_000 });
+  await drawPile.click();
+  await expect(drawPile).toBeDisabled();
+  await expect(page.locator('[data-hand-card]')).toHaveCount(13);
+
+  const cards = page.locator('[data-hand-card]');
+  await cards.nth(12).scrollIntoViewIfNeeded();
+  const before = await cards.evaluateAll((els) =>
+    els.map((el) => el.getAttribute('data-hand-card')),
+  );
+  const firstBox = await cards.nth(0).boundingBox();
+  const lastBox = await cards.nth(12).boundingBox();
+  expect(firstBox).not.toBeNull();
+  expect(lastBox).not.toBeNull();
+  await page.mouse.move(firstBox!.x + firstBox!.width / 2, firstBox!.y + firstBox!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(lastBox!.x + lastBox!.width * 0.8, lastBox!.y + lastBox!.height / 2, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  await expect
+    .poll(() => cards.evaluateAll((els) => els.map((el) => el.getAttribute('data-hand-card'))))
+    .not.toEqual(before);
+
+  const discardTarget = page.locator('[data-drop="discard"]');
+  await discardTarget.scrollIntoViewIfNeeded();
+  const normalCard = page.locator('[data-hand-card]:not([data-joker="true"])').first();
+  const cardBox = await normalCard.boundingBox();
+  const discardBox = await discardTarget.boundingBox();
+  expect(cardBox).not.toBeNull();
+  expect(discardBox).not.toBeNull();
+  await page.mouse.move(cardBox!.x + cardBox!.width / 2, cardBox!.y + cardBox!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(discardBox!.x + discardBox!.width / 2, discardBox!.y + discardBox!.height / 2, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  await expect(page.locator('[data-hand-card]')).toHaveCount(12, { timeout: 10_000 });
 });
 
 test('clears a saved session when the room no longer exists', async ({ page }) => {

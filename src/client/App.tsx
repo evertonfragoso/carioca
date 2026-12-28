@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BotLevel, ClientMessage, GameConfig, RoomInfo, ServerMessage } from '../shared/types.js';
+import type {
+  Action,
+  BotLevel,
+  ClientMessage,
+  GameConfig,
+  RoomInfo,
+  ServerMessage,
+} from '../shared/types.js';
 import { createRoomCode } from './api.js';
 import { GameScreen } from './GameScreen.js';
 import { HomeScreen } from './HomeScreen.js';
@@ -291,6 +298,17 @@ export function App() {
     sendMessage({ type: 'startGame' });
   }
 
+  function handleAction(action: Action): void {
+    if (!viewMessage) return;
+    setError(null);
+    sendMessage({ type: 'action', action, version: viewMessage.view.version });
+  }
+
+  function handleContinue(): void {
+    setError(null);
+    sendMessage({ type: 'continue' });
+  }
+
   function retryConnection(): void {
     const saved = sessionRef.current;
     if (!saved) return;
@@ -369,7 +387,17 @@ export function App() {
         />
       )}
 
-      {session && room !== null && viewMessage !== null && <GameScreen view={viewMessage.view} />}
+      {session && room !== null && viewMessage !== null && (
+        <GameScreen
+          view={viewMessage.view}
+          room={room}
+          turnRemainingMs={viewMessage.turnRemainingMs}
+          lastRound={viewMessage.lastRound}
+          connected={status === 'connected'}
+          onAction={handleAction}
+          onContinue={handleContinue}
+        />
+      )}
     </div>
   );
 }

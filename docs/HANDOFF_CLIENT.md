@@ -1,73 +1,62 @@
-# HANDOFF — Client (Prompt 19)
+# HANDOFF — Client (Prompt 20)
 
 ## Task
-Prompt 19: Frontend shell.
+Prompt 20: game table.
 
 ## Status
 Completed. Not committed or pushed.
 
 ## Outcome
-- React + Vite client under `src/client/`.
-- Home screen: nickname, public/private create-room toggle, join by room code, and public room list with refresh and join.
-- Waiting room: room code, seats with host/bot/disconnected tags, host-only add-bot with level selector, and start-game button.
-- Minimal game placeholder after the server sends a `view`; the game table remains out of scope for Prompt 20.
-- Connection errors use translated server error codes. The secret reconnect token is saved in `localStorage`; page load and unexpected disconnects reconnect with it (three automatic attempts, then manual retry).
-- Vite development proxy forwards `/rooms` HTTP and WebSocket traffic to wrangler dev. Target defaults to `http://127.0.0.1:8787` and can be overridden with `CARIOCA_SERVER_URL`.
-- Phones-first layout with 390x844 Playwright coverage, touch-sized controls, green-felt styling, and focus-visible outlines.
-- All player-facing copy is centralized in `src/client/i18n/es-CL.ts`, including every server error code.
+- Game table in `src/client/GameScreen.tsx`: hand, draw/discard piles, table combinations, players with card counts and scores, current round objective, turn indicator, and countdown (D-038).
+- Draw by tapping either pile; discard by dragging a card to the discard pile or selecting one card and pressing `Botar` (D-041).
+- Select cards and press `Bajar combinaciones` or `Nueva combinación`; the client partitions the selection into the round objective's sets/straights (or forms one meld combo). Dropping cards on a table combination sends `addCards` (D-036); dropping on a straight's left/right half picks `low`/`high`.
+- Dragging a real card onto a joker sends `replaceJoker` (D-042). When both ends are free, a prompt asks which end; otherwise the free end is chosen.
+- Hand cards reorder by pointer dragging, with pointer events and `touch-action: none` for touch; sort buttons order by suit or rank (D-040).
+- Card faces are drawn in CSS (D-039), no image deck.
+- Round results show round points and total scores with `Continuar` sending `continue`; final results show the winners (D-030, D-038).
+- All player-facing text, objective descriptions, card names, and error codes remain in `src/client/i18n/es-CL.ts`.
+- Server errors from illegal actions are shown through the existing error banner; the server remains authoritative.
 
 ## Files changed
-- `index.html` — Vite entry document, no visible text outside `es-CL.ts`.
-- `vite.config.ts` — React plugin and `/rooms` HTTP/WebSocket proxy.
-- `playwright.config.ts` — Chromium phone viewport (390x844), touch enabled.
-- `package.json`, `package-lock.json` — allowed dependencies only: `react`, `react-dom`, `@types/react`, `@types/react-dom`, `vite`, `@vitejs/plugin-react`, `@playwright/test`; dev/build/e2e scripts.
-- `tsconfig.json` — React JSX mode and root config files included in type check.
-- `.gitignore` — Playwright output directories.
-- `src/client/main.tsx` — React root and document title.
-- `src/client/App.tsx` — connection lifecycle, saved-token reconnect, protocol messages, error handling.
-- `src/client/HomeScreen.tsx` — nickname, create room, join by code, public room list.
-- `src/client/WaitingRoomScreen.tsx` — seats, host controls, add bot, start game.
-- `src/client/GameScreen.tsx` — minimal "game started" placeholder.
-- `src/client/i18n/es-CL.ts` — all Chilean Spanish UI text and error messages.
-- `src/client/api.ts` — `POST /rooms` and `GET /rooms` helpers.
-- `src/client/session.ts` — validated localStorage session persistence.
-- `src/client/styles.css` — phone-first green-felt styles.
-- `src/client/vite-env.d.ts` — Vite client types.
-- `tests/src/client/i18n.test.ts` — error catalog checks.
-- `tests/e2e/shell.spec.ts` — starts wrangler dev and Vite dev, then on a phone viewport creates a room, adds an easy bot, starts the game, reloads, and verifies saved-token reconnection.
+- `src/client/Card.tsx` — CSS card face and card back components.
+- `src/client/game.ts` — client-only helpers: objective lookup, straight/set validation for building actions, hand sorting, joker end detection.
+- `src/client/GameScreen.tsx` — game table, pointer drag/drop, selection actions, countdown, results screens.
+- `src/client/App.tsx` — sends game actions/continue and passes room, countdown, and round results to `GameScreen`.
+- `src/client/i18n/es-CL.ts` — Chilean Spanish strings for cards, table, actions, prompts, results, and errors.
+- `src/client/styles.css` — phone-first game table, card faces, hand, drag ghost, results, and drop targets.
+- `tests/src/client/game.test.ts` — unit tests for objectives, sorting, combo building, 13-card straights, meld, and joker ends.
+- `tests/e2e/shell.spec.ts` — updated shell expectations and added Playwright tests: full round against a medium bot to round 2, and pointer drag reorder/discard.
 - `docs/HANDOFF_CLIENT.md` — this handoff.
 
 ## Tests and checks
 | Check | Command | Result |
 |---|---|---|
 | Type check | `npm run typecheck` | Pass |
-| Unit tests | `npm test` | Pass (5 files, 86 tests) |
+| Unit tests | `npm test` | Pass (6 files, 93 tests) |
 | Build | `npm run build` | Pass |
-| Browser test | `npm run test:e2e` | Pass (1 Playwright test, phone viewport, against wrangler dev through Vite proxy) |
-
-Playwright browser prerequisite in this environment: `npx playwright install chromium` was needed after installing `@playwright/test`.
+| Browser tests | `npm run test:e2e` | Pass (4 Playwright tests on phone viewport against `wrangler dev` through Vite proxy) |
 
 ## Decisions and approvals
-- No new decisions were required. Implemented D-035 (phones first), D-037 (green felt), and the Prompt 19 text/proxy/dependency constraints.
-- Create room uses the fixed default config `{ preset: 'fast', wrap: false, turnLimitSeconds: null }` because config controls were not part of Prompt 19.
+- No new decisions or dependencies. Implemented D-035, D-036, D-037, D-038, D-039, D-040, D-041, and D-042 within the approved client scope.
+- Client helper combos are proposals only; the server validates every action and its errors are displayed.
 
 ## Known limitations and unresolved questions
-- Room config (preset, wrap, turn limit) is not editable in the shell yet.
-- Only the hidden reconnect token is persisted; no explicit leave-room action or signed-in account flow exists.
-- Automatic reconnect stops after three attempts; the user can press `Reintentar`.
-- The public list is fetched on Home mount and on manual refresh, not polled live.
-- No production hosting or deployment configuration was added.
-- The app relies on the Vite dev proxy or same-origin `/rooms` routing in production; no backend URL environment variable for the built app.
+- Go-down and meld selections are automatically partitioned; there is no per-combination editing UI before sending.
+- Dragging cards onto table combinations and the both-ends joker prompt are implemented and unit-tested through helpers, but not covered by an automated browser drag test.
+- Final game results are implemented but not played to `gameOver` in the Playwright test (the test stops at round 2).
+- Room config (preset, wrap, turn limit) is still not editable in the shell; the default config has no turn limit, so the countdown only appears when a room has `turnLimitSeconds`.
+- Dragging to the discard pile requires both the hand and discard pile to be visible on small phone screens; scrolling the hand into view usually leaves both reachable, but there is no drag auto-scroll.
 
 ## Remaining work
-- Prompt 20: game table, card rendering, countdown, round results, drag/touch interactions, and Playwright play-through.
-- Expose room configuration (preset, wrap, turn limit) in the UI when scheduled.
+- Expose room configuration controls (preset, wrap, turn limit) when scheduled.
+- Cover table-drop and joker-swap browser interactions if requested.
+- Production hosting/deployment remains out of scope.
 
 ## Recommended next task
-Prompt 20 (game table), using `docs/HANDOFF_CLIENT.md` and the server `view` fields `turnRemainingMs` and `lastRound`.
+Expose room configuration in the lobby (preset, wrap, turn limit), then run an end-to-end check of countdown display with a turn limit enabled.
 
 ## Git state
 - Branch: `master`
-- Base commit: `305fcff`
-- Working tree: modified `.gitignore`, `package.json`, `package-lock.json`, `tsconfig.json`; new client, test, config, and handoff files.
+- Base commit: `fb2cec3`
+- Working tree: modified `src/client/App.tsx`, `src/client/GameScreen.tsx`, `src/client/i18n/es-CL.ts`, `src/client/styles.css`, `tests/e2e/shell.spec.ts`; new `src/client/Card.tsx`, `src/client/game.ts`, `tests/src/client/game.test.ts`.
 - Commit/push by agent: none.

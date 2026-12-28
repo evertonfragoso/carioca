@@ -1,18 +1,598 @@
-import type { PlayerView } from '../shared/types.js';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import type {
+  Action,
+  Card,
+  CardId,
+  Combination,
+  LastRound,
+  PlayerView,
+  RoomInfo,
+} from '../shared/types.js';
+import { CardBack, CardFace } from './Card.js';
+import {
+  buildGoDownCombos,
+  buildMeldCombo,
+  getObjectiveForRound,
+  jokerPlacementEnds,
+  sortHand,
+} from './game.js';
 import { esCL } from './i18n/es-CL.js';
 
 interface GameScreenProps {
   view: PlayerView;
+  room: RoomInfo;
+  turnRemainingMs: number | null;
+  lastRound: LastRound | null;
+  connected: boolean;
+  onAction: (action: Action) => void;
+  onContinue: () => void;
 }
 
-export function GameScreen({ view }: GameScreenProps) {
+interface PendingJoker {
+  comboId: string;
+  cardId: CardId;
+}
+
+interface DragStart {
+  pointerId: number;
+  cardId: CardId;
+  startX: number;
+  startY: number;
+  active: boolean;
+}
+
+const DRAG_THRESHOLD_PX = 8;
+
+export function GameScreen({
+  view,
+  room,
+  turnRemainingMs,
+  lastRound,
+  connected,
+  onAction,
+  onContinue,
+}: GameScreenProps) {
+  const [handOrder, setHandOrder] = useState<CardId[]>(() => view.hand.map((card) => card.id));
+  const [selectedIds, setSelectedIds] = useState<CardId[]>([]);
+  const [selectionHint, setSelectionHint] = useState<string | null>(null);
+  const [pendingJoker, setPendingJoker] = useState<PendingJoker | null>(null);
+  const [dragGhost, setDragGhost] = useState<{ card: Card; x: number; y: number } | null>(null);
+  const [remainingMs, setRemainingMs] = useState<number | null>(turnRemainingMs);
+  const dragRef = useRef<DragStart | null>(null);
+
+  const handById = new Map(view.hand.map((card) => [card.id, card]));
+  const orderedHand: Card[] = [];
+  const seenIds = new Set<CardId>();
+  for (const id of handOrder) {
+    const card = handById.get(id);
+    if (card) {
+      orderedHand.push(card);
+      seenIds.add(id);
+    }
+  }
+  for (const card of view.hand) {
+    if (!seenIds.has(card.id)) orderedHand.push(card);
+  }
+
+  const selectedSet = new Set(selectedIds);
+  const selectedCards = orderedHand.filter((card) => selectedSet.has(card.id));
+  const me = view.players.find((player) => player.id === view.you);
+  const youDown = me?.wentDown ?? false;
+  const isMyTurn = view.status === 'playing' && view.turn.playerId === view.you;
+  const canAct = isMyTurn && connected;
+  const canDrawPile = canAct && view.turn.phase === 'draw';
+  const canDrawDiscard = canDrawPile && view.discardTop !== null;
+  const canPlay = canAct && view.turn.phase === 'play';
+  const objective = getObjectiveForRound(view.config.preset, view.roundIndex);
+
+  function playerName(playerId: string): string {
+    const seat = room.seats.find((item) => item.id === playerId);
+    if (!seat) return playerId;
+    return seat.bot ? esCL.waiting.botSeat(seat.bot) : seat.nickname;
+  }
+
+  useEffect(() => {
+    setHandOrder((previous) => {
+      const currentIds = view.hand.map((card) => card.id);
+      const currentSet = new Set(currentIds);
+      const kept = previous.filter((id) => currentSet.has(id));
+      const keptSet = new Set(kept);
+      const added = currentIds.filter((id) => !keptSet.has(id));
+      const next = [...kept, ...added];
+      const unchanged =
+        next.length === previous.length && next.every((id, index) => id === previous[index]);
+      return unchanged ? previous : next;
+    });
+  }, [view.hand]);
+
+  useEffect(() => {
+    setSelectedIds([]);
+    setSelectionHint(null);
+    setPendingJoker(null);
+  }, [view.version]);
+
+  useEffect(() => {
+    setRemainingMs(turnRemainingMs);
+    if (turnRemainingMs === null) return;
+    const deadline = Date.now() + turnRemainingMs;
+    const timer = setInterval(() => {
+      setRemainingMs(Math.max(0, deadline - Date.now()));
+    }, 250);
+    return () => clearInterval(timer);
+  }, [turnRemainingMs, view.version, view.turn.number, view.status]);
+
+  useEffect(() => {
+    return () => {
+      dragRef.current = null;
+    };
+  }, []);
+
+  function toggleSelection(cardId: CardId): void {
+    setSelectionHint(null);
+    setPendingJoker(null);
+    setSelectedIds((previous) =>
+      previous.includes(cardId)
+        ? previous.filter((id) => id !== cardId)
+        : [...previous, cardId],
+    );
+  }
+
+  function handleSort(mode: 'suit' | 'rank'): void {
+    setHandOrder(sortHand(orderedHand, mode).map((card) => card.id));
+    setSelectionHint(null);
+  }
+
+  function handleGoDown(): void {
+    if (!objective) return;
+    const combos = buildGoDownCombos(selectedCards, objective, view.config.wrap);
+    if (!combos) {
+      setSelectionHint(esCL.game.invalidSelectionGoDown);
+      return;
+    }
+    setSelectionHint(null);
+    onAction({ type: 'goDown', combos });
+  }
+
+  function handleMeld(): void {
+    const combo = buildMeldCombo(selectedCards, view.config.wrap);
+    if (!combo) {
+      setSelectionHint(esCL.game.invalidSelectionMeld);
+      return;
+    }
+    setSelectionHint(null);
+    onAction({ type: 'meld', combo });
+  }
+
+  function handleJokerEnd(end: 'low' | 'high'): void {
+    if (!pendingJoker) return;
+    const pending = pendingJoker;
+    setPendingJoker(null);
+    onAction({
+      type: 'replaceJoker',
+      comboId: pending.comboId,
+      cardId: pending.cardId,
+      end,
+    });
+  }
+
+  function handleCardPointerDown(event: ReactPointerEvent<HTMLButtonElement>, card: Card): void {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {
+      pointerId: event.pointerId,
+      cardId: card.id,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: false,
+    };
+  }
+
+  function handleCardPointerMove(event: ReactPointerEvent<HTMLButtonElement>): void {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (
+      !drag.active &&
+      Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < DRAG_THRESHOLD_PX
+    ) {
+      return;
+    }
+    drag.active = true;
+    event.preventDefault();
+    const card = handById.get(drag.cardId);
+    if (card) setDragGhost({ card, x: event.clientX, y: event.clientY });
+  }
+
+  function handleCardPointerUp(event: ReactPointerEvent<HTMLButtonElement>): void {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    setDragGhost(null);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (!drag.active) {
+      toggleSelection(drag.cardId);
+      return;
+    }
+    handleDrop(drag.cardId, event.clientX, event.clientY);
+  }
+
+  function handleCardPointerCancel(event: ReactPointerEvent<HTMLButtonElement>): void {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    setDragGhost(null);
+  }
+
+  function handleCardKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, cardId: CardId): void {
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      toggleSelection(cardId);
+    }
+  }
+
+  function handleDrop(cardId: CardId, x: number, y: number): void {
+    const element = document.elementFromPoint(x, y) as HTMLElement | null;
+    if (!element) return;
+    const draggedCard = handById.get(cardId);
+    if (!draggedCard) return;
+
+    const handTarget = element.closest<HTMLElement>('[data-hand-card]');
+    if (handTarget) {
+      const targetId = handTarget.dataset.handCard;
+      if (!targetId || targetId === cardId) return;
+      const ids = orderedHand.map((card) => card.id);
+      const from = ids.indexOf(cardId);
+      if (from === -1) return;
+      const rect = handTarget.getBoundingClientRect();
+      const insertAfter = x > rect.left + rect.width / 2;
+      ids.splice(from, 1);
+      let insertAt = ids.indexOf(targetId);
+      if (insertAt === -1) return;
+      if (insertAfter) insertAt += 1;
+      ids.splice(insertAt, 0, cardId);
+      setHandOrder(ids);
+      setSelectionHint(null);
+      return;
+    }
+
+    const jokerTarget = element.closest<HTMLElement>('[data-drop="joker"]');
+    if (jokerTarget) {
+      const comboId = jokerTarget.dataset.comboId;
+      const combo = view.table.find((item) => item.id === comboId);
+      if (!combo || combo.kind !== 'straight' || draggedCard.joker) return;
+      const ends = jokerPlacementEnds(combo, view.config.wrap);
+      if (ends.length === 2) {
+        setPendingJoker({ comboId: combo.id, cardId: draggedCard.id });
+      } else {
+        onAction({
+          type: 'replaceJoker',
+          comboId: combo.id,
+          cardId: draggedCard.id,
+          end: ends[0] ?? 'high',
+        });
+      }
+      setSelectionHint(null);
+      return;
+    }
+
+    const comboDrop = element.closest<HTMLElement>('[data-drop="combo"]');
+    if (comboDrop) {
+      const combo = view.table.find((item) => item.id === comboDrop.dataset.comboId);
+      if (!combo) return;
+      const cardIds = selectedSet.has(cardId)
+        ? orderedHand.filter((card) => selectedSet.has(card.id)).map((card) => card.id)
+        : [cardId];
+      let end: 'low' | 'high' = 'high';
+      if (combo.kind === 'straight') {
+        const rect = comboDrop.getBoundingClientRect();
+        end = x < rect.left + rect.width / 2 ? 'low' : 'high';
+      }
+      setSelectionHint(null);
+      onAction({ type: 'addCards', comboId: combo.id, cardIds, end });
+      return;
+    }
+
+    const discardDrop = element.closest<HTMLElement>('[data-drop="discard"]');
+    if (discardDrop) {
+      setSelectionHint(null);
+      onAction({ type: 'discard', cardId: draggedCard.id });
+    }
+  }
+
+  function renderCombo(combo: Combination) {
+    const label =
+      combo.kind === 'set'
+        ? esCL.game.comboSet
+        : combo.suit === null
+          ? esCL.game.comboDirtyStraight
+          : esCL.game.comboStraight;
+    return (
+      <div key={combo.id} className="combo" data-drop="combo" data-combo-id={combo.id}>
+        <div className="combo-label">{label}</div>
+        <div className="combo-cards">
+          {combo.cards.map((card) => (
+            <div
+              key={card.id}
+              className="playing-card table-card"
+              role="img"
+              aria-label={esCL.cards.cardName(card)}
+              data-drop={combo.kind === 'straight' && card.joker ? 'joker' : undefined}
+              data-combo-id={card.joker ? combo.id : undefined}
+            >
+              <CardFace card={card} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (view.status === 'roundOver' || view.status === 'gameOver') {
+    const isGameOver = view.status === 'gameOver';
+    const winnerIds = lastRound?.gameWinnerIds ?? [];
+    return (
+      <main className="screens game-screen">
+        <section className="panel results-panel">
+          <h2>{isGameOver ? esCL.game.finalResultsTitle : esCL.game.roundResultsTitle}</h2>
+          <p className="game-round">{esCL.game.round(view.roundIndex + 1)}</p>
+          {lastRound === null ? (
+            <p>{esCL.game.noResults}</p>
+          ) : (
+            <>
+              <p className="results-headline">
+                {isGameOver
+                  ? esCL.game.finalWinners(winnerIds.map((id) => playerName(id)))
+                  : esCL.game.roundWinner(playerName(lastRound.winnerId))}
+              </p>
+              <table className="results-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{esCL.game.playerColumn}</th>
+                    <th scope="col">{esCL.game.roundPointsColumn}</th>
+                    <th scope="col">{esCL.game.totalPointsColumn}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {view.players.map((player) => (
+                    <tr key={player.id}>
+                      <th scope="row">
+                        {playerName(player.id)}
+                        {player.id === view.you ? ` (${esCL.game.youTag})` : ''}
+                      </th>
+                      <td>{lastRound.points[player.id] ?? 0}</td>
+                      <td>{player.score}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+          {!isGameOver && (
+            <button
+              type="button"
+              className="primary"
+              disabled={!connected}
+              onClick={onContinue}
+            >
+              {esCL.actions.continue}
+            </button>
+          )}
+        </section>
+      </main>
+    );
+  }
+
+  const countdownSeconds = remainingMs === null ? null : Math.max(0, Math.ceil(remainingMs / 1000));
+
   return (
-    <main className="screens">
-      <section className="panel">
-        <h2>{esCL.game.title}</h2>
-        <p>{esCL.game.round(view.roundIndex + 1)}</p>
-        <p>{esCL.game.placeholder}</p>
+    <main className="screens game-screen">
+      <section className="panel game-status">
+        <div className="game-status-top">
+          <div>
+            <h2>{esCL.game.title}</h2>
+            <p className="game-round">{esCL.game.round(view.roundIndex + 1)}</p>
+          </div>
+          <div className="game-objective">
+            <span className="label">{esCL.game.objectiveLabel}</span>
+            <strong>{objective ? esCL.game.objective(objective) : ''}</strong>
+          </div>
+        </div>
+        <div className="turn-row">
+          <span className={`turn-indicator${isMyTurn ? ' active' : ''}`}>
+            {isMyTurn ? esCL.game.yourTurn : esCL.game.turnOf(playerName(view.turn.playerId))}
+          </span>
+          {countdownSeconds !== null && (
+            <span className="countdown">{esCL.game.countdown(countdownSeconds)}</span>
+          )}
+        </div>
+        {isMyTurn && (
+          <p className="turn-phase">
+            {view.turn.phase === 'draw' ? esCL.game.phaseDraw : esCL.game.phasePlay}
+          </p>
+        )}
       </section>
+
+      <section className="panel">
+        <h2>{esCL.game.playersTitle}</h2>
+        <ul className="players-list">
+          {view.players.map((player) => (
+            <li
+              key={player.id}
+              className={`player-item${player.id === view.turn.playerId ? ' current' : ''}${
+                player.id === view.you ? ' me' : ''
+              }`}
+            >
+              <span className="player-name">
+                {playerName(player.id)}
+                {player.id === view.you && <span className="tag">{esCL.game.youTag}</span>}
+              </span>
+              <span className="player-meta">
+                <span>{esCL.game.cardsCount(player.handCount)}</span>
+                <span>{esCL.game.score(player.score)}</span>
+                {player.wentDown && <span className="tag">{esCL.game.downTag}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="panel table-panel">
+        <div className="piles">
+          <div className="pile">
+            <span className="pile-title">{esCL.game.drawPileTitle}</span>
+            <button
+              type="button"
+              className="pile-button"
+              aria-label={esCL.game.drawPileLabel(view.drawCount)}
+              disabled={!canDrawPile}
+              onClick={() => onAction({ type: 'draw', source: 'pile' })}
+            >
+              <span className="playing-card pile-card">
+                <CardBack />
+              </span>
+              <span className="pile-count">{view.drawCount}</span>
+            </button>
+          </div>
+          <div className="pile" data-drop="discard">
+            <span className="pile-title">{esCL.game.discardPileTitle}</span>
+            <button
+              type="button"
+              className="pile-button"
+              aria-label={esCL.game.discardPileLabel(
+                view.discardTop ? esCL.cards.cardName(view.discardTop) : null,
+              )}
+              disabled={!canDrawDiscard}
+              onClick={() => onAction({ type: 'draw', source: 'discard' })}
+            >
+              {view.discardTop ? (
+                <span className="playing-card pile-card">
+                  <CardFace card={view.discardTop} />
+                </span>
+              ) : (
+                <span className="empty-pile">{esCL.game.emptyDiscard}</span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <h2>{esCL.game.tableTitle}</h2>
+        {view.table.length === 0 ? (
+          <p>{esCL.game.emptyTable}</p>
+        ) : (
+          <div className="table-combos">{view.table.map(renderCombo)}</div>
+        )}
+
+        {pendingJoker && (
+          <div className="end-prompt" role="dialog" aria-label={esCL.game.jokerSwapPrompt}>
+            <p>{esCL.game.jokerSwapPrompt}</p>
+            <div className="button-row">
+              <button type="button" className="primary" onClick={() => handleJokerEnd('low')}>
+                {esCL.actions.lowEnd}
+              </button>
+              <button type="button" className="primary" onClick={() => handleJokerEnd('high')}>
+                {esCL.actions.highEnd}
+              </button>
+              <button type="button" className="secondary" onClick={() => setPendingJoker(null)}>
+                {esCL.actions.cancel}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="panel hand-panel">
+        <div className="panel-heading">
+          <h2>{esCL.game.handTitle}</h2>
+          {selectedCards.length > 0 && (
+            <span className="selection-summary">
+              {esCL.game.selectionCount(selectedCards.length)}
+            </span>
+          )}
+        </div>
+        <p className="hint">{esCL.game.selectHint}</p>
+        <div className="hand-controls">
+          <button type="button" className="secondary" onClick={() => handleSort('suit')}>
+            {esCL.actions.sortBySuit}
+          </button>
+          <button type="button" className="secondary" onClick={() => handleSort('rank')}>
+            {esCL.actions.sortByRank}
+          </button>
+        </div>
+        <div className="hand-cards">
+          {orderedHand.map((card) => {
+            const selected = selectedSet.has(card.id);
+            return (
+              <button
+                key={card.id}
+                type="button"
+                className={`playing-card hand-card${selected ? ' selected' : ''}`}
+                data-hand-card={card.id}
+                data-joker={card.joker ? 'true' : 'false'}
+                aria-label={esCL.cards.cardName(card)}
+                aria-pressed={selected}
+                onPointerDown={(event) => handleCardPointerDown(event, card)}
+                onPointerMove={handleCardPointerMove}
+                onPointerUp={handleCardPointerUp}
+                onPointerCancel={handleCardPointerCancel}
+                onKeyDown={(event) => handleCardKeyDown(event, card.id)}
+              >
+                <CardFace card={card} />
+              </button>
+            );
+          })}
+        </div>
+        <div className="hand-actions">
+          {youDown ? (
+            <button
+              type="button"
+              className="secondary"
+              disabled={!canPlay || selectedCards.length === 0}
+              onClick={handleMeld}
+            >
+              {esCL.actions.meld}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              disabled={!canPlay || selectedCards.length === 0}
+              onClick={handleGoDown}
+            >
+              {esCL.actions.goDown}
+            </button>
+          )}
+          <button
+            type="button"
+            className="primary"
+            disabled={!canPlay || selectedCards.length !== 1}
+            onClick={() => selectedCards[0] && onAction({ type: 'discard', cardId: selectedCards[0].id })}
+          >
+            {esCL.actions.discard}
+          </button>
+        </div>
+        {selectionHint && (
+          <p className="selection-hint" role="status">
+            {selectionHint}
+          </p>
+        )}
+      </section>
+
+      {dragGhost && (
+        <div
+          className="playing-card drag-ghost"
+          aria-hidden="true"
+          style={{ left: dragGhost.x, top: dragGhost.y }}
+        >
+          <CardFace card={dragGhost.card} />
+        </div>
+      )}
     </main>
   );
 }
