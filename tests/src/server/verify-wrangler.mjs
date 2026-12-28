@@ -14,7 +14,7 @@ function startWrangler() {
   const child = spawn(
     'npx',
     ['wrangler', 'dev', '--port', String(PORT), '--persist-to', PERSIST_DIR, '--show-interactive-dev-session=false'],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
+    { stdio: ['ignore', 'pipe', 'pipe'], detached: true },
   );
   child.stdout.on('data', (chunk) => {
     if (SHOW_WRANGLER_LOGS) process.stdout.write(chunk);
@@ -40,11 +40,18 @@ async function waitForServer(timeoutMs = 20_000) {
 }
 
 async function stopWrangler(child) {
-  if (!child || child.exitCode !== null) return;
-  child.kill('SIGTERM');
+  if (!child || child.exitCode !== null || child.pid === undefined) return;
+  const killGroup = (signal) => {
+    try {
+      process.kill(-child.pid, signal);
+    } catch {
+      // Process group already gone.
+    }
+  };
+  killGroup('SIGTERM');
   await new Promise((resolve) => {
     const t = setTimeout(() => {
-      child.kill('SIGKILL');
+      killGroup('SIGKILL');
       resolve();
     }, 3_000);
     child.once('exit', () => {

@@ -149,6 +149,9 @@ vite.config.ts.timestamp-*
 test-results/
 playwright-report/
 
+# Wrangler
+.wrangler/
+
 # Astro generated types
 .astro/
 

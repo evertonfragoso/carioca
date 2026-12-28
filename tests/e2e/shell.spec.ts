@@ -48,11 +48,18 @@ async function waitForUrl(url: string, timeoutMs: number, logs: () => string): P
 }
 
 async function stopProcess(child: ChildProcess | null): Promise<void> {
-  if (!child || child.exitCode !== null) return;
-  child.kill('SIGTERM');
+  if (!child || child.exitCode !== null || child.pid === undefined) return;
+  const killGroup = (signal: 'SIGTERM' | 'SIGKILL') => {
+    try {
+      process.kill(-child.pid!, signal);
+    } catch {
+      // Process group already gone.
+    }
+  };
+  killGroup('SIGTERM');
   await new Promise<void>((resolve) => {
     const timer = setTimeout(() => {
-      child.kill('SIGKILL');
+      killGroup('SIGKILL');
       resolve();
     }, 3_000);
     child.once('exit', () => {
@@ -78,7 +85,7 @@ test.beforeAll(async () => {
       persistDir,
       '--show-interactive-dev-session=false',
     ],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
+    { stdio: ['ignore', 'pipe', 'pipe'], detached: true },
   );
   const apiLogs = collectLogs(apiProcess);
   await waitForUrl(`http://127.0.0.1:${apiPort}/rooms`, 30_000, apiLogs);
@@ -89,6 +96,7 @@ test.beforeAll(async () => {
     {
       env: { ...process.env, CARIOCA_SERVER_URL: `http://127.0.0.1:${apiPort}` },
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true,
     },
   );
   const webLogs = collectLogs(webProcess);
@@ -127,4 +135,20 @@ test('creates a room, adds a bot, starts a game and reconnects with the saved to
 
   await page.getByRole('button', { name: 'Salir' }).click();
   await expect(page.getByRole('heading', { name: 'Salas públicas' })).toBeVisible();
+});
+
+test('clears a saved session when the room no longer exists', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'carioca.session',
+      JSON.stringify({ code: 'MISSING', nickname: 'Ana', token: 'deadbeef', playerId: 'p0' }),
+    );
+  });
+  await page.goto(webUrl);
+
+  await expect(page.getByRole('heading', { name: 'Salas públicas' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('No se encontró la sala.');
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('carioca.session')))
+    .toBeNull();
 });

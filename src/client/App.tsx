@@ -215,7 +215,24 @@ export function App() {
   useEffect(() => {
     const saved = sessionRef.current;
     if (saved) connectSaved(saved, true);
+
+    function reconnectOnActivity(): void {
+      if (document.visibilityState === 'hidden') return;
+      const current = sessionRef.current;
+      if (!current) return;
+      const ws = wsRef.current;
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+      clearReconnectTimer();
+      reconnectAttemptsRef.current = 0;
+      setError(null);
+      connectSaved(current, true);
+    }
+
+    window.addEventListener('online', reconnectOnActivity);
+    document.addEventListener('visibilitychange', reconnectOnActivity);
     return () => {
+      window.removeEventListener('online', reconnectOnActivity);
+      document.removeEventListener('visibilitychange', reconnectOnActivity);
       clearReconnectTimer();
       closeSocket();
       pendingRef.current = null;
