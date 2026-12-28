@@ -8,14 +8,20 @@ const BASE_HTTP = `http://127.0.0.1:${PORT}`;
 const BASE_WS = `ws://127.0.0.1:${PORT}`;
 const PERSIST_DIR = mkdtempSync(join(tmpdir(), 'carioca-wrangler-'));
 
+const SHOW_WRANGLER_LOGS = Boolean(process.env.WRANGLER_LOGS);
+
 function startWrangler() {
   const child = spawn(
     'npx',
     ['wrangler', 'dev', '--port', String(PORT), '--persist-to', PERSIST_DIR, '--show-interactive-dev-session=false'],
     { stdio: ['ignore', 'pipe', 'pipe'] },
   );
-  child.stdout.on('data', () => {});
-  child.stderr.on('data', () => {});
+  child.stdout.on('data', (chunk) => {
+    if (SHOW_WRANGLER_LOGS) process.stdout.write(chunk);
+  });
+  child.stderr.on('data', (chunk) => {
+    if (SHOW_WRANGLER_LOGS) process.stderr.write(chunk);
+  });
   return child;
 }
 

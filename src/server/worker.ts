@@ -14,11 +14,19 @@ export default {
     }
 
     if (url.pathname === '/rooms' && request.method === 'POST') {
-      const bytes = new Uint8Array(6);
-      crypto.getRandomValues(bytes);
       const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      const code = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
-      return Response.json({ code }, { status: 201 });
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const bytes = new Uint8Array(6);
+        crypto.getRandomValues(bytes);
+        const code = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+        const roomId = env.ROOM_DO.idFromName(code);
+        const issued = await env.ROOM_DO.get(roomId).fetch(`https://room/issue?code=${code}`, {
+          method: 'POST',
+        });
+        if (issued.ok) return Response.json({ code }, { status: 201 });
+        if (issued.status !== 409) return new Response('Could not issue room code', { status: 502 });
+      }
+      return new Response('Could not issue room code', { status: 503 });
     }
 
     const wsMatch = /^\/rooms\/([A-Za-z0-9_-]{4,16})\/ws$/.exec(url.pathname);

@@ -8,11 +8,14 @@ export interface RoomSnapshot {
   events: GameEvent[]; // current round's public events (D-027)
   tokens: Record<PlayerId, string>; // secret reconnect tokens, never broadcast
   readyForNextRound?: PlayerId[]; // D-030
+  turnDeadline?: { turnNumber: number; atMs: number } | null; // persisted active turn timer
 }
 
 export interface RoomStore {
   load(code: string): RoomSnapshot | null;
   save(code: string, data: RoomSnapshot): void;
+  isIssued(): boolean;
+  markIssued(): void;
 }
 
 export class SqlRoomStore implements RoomStore {
@@ -50,7 +53,8 @@ export class SqlRoomStore implements RoomStore {
 
   setRoomCode(code: string): void {
     this.sql.exec(
-      "INSERT INTO meta (key, value) VALUES ('roomCode', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      'roomCode',
       code,
     );
   }
@@ -60,6 +64,21 @@ export class SqlRoomStore implements RoomStore {
       .exec<{ value: string }>("SELECT value FROM meta WHERE key = 'roomCode'")
       .toArray();
     return rows.length > 0 ? rows[0].value : null;
+  }
+
+  markIssued(): void {
+    this.sql.exec(
+      'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      'issued',
+      '1',
+    );
+  }
+
+  isIssued(): boolean {
+    const rows = this.sql
+      .exec<{ value: string }>("SELECT value FROM meta WHERE key = 'issued'")
+      .toArray();
+    return rows.length > 0 && rows[0].value === '1';
   }
 }
 

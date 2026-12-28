@@ -26,6 +26,7 @@ function makeRng(seed = 7): Rng {
 
 class MemoryRoomStore implements RoomStore {
   private readonly data = new Map<string, string>();
+  private issued = false;
   load(code: string): RoomSnapshot | null {
     const raw = this.data.get(code);
     return raw ? (JSON.parse(raw) as RoomSnapshot) : null;
@@ -33,9 +34,20 @@ class MemoryRoomStore implements RoomStore {
   save(code: string, snapshot: RoomSnapshot): void {
     this.data.set(code, JSON.stringify(snapshot));
   }
+  isIssued(): boolean {
+    return this.issued;
+  }
+  markIssued(): void {
+    this.issued = true;
+  }
 }
 
-function makeHarness(store = new MemoryRoomStore(), bots?: { easy: BotStrategy }) {
+function makeHarness(
+  store = new MemoryRoomStore(),
+  bots?: { easy: BotStrategy },
+  now: () => number = () => 1_000,
+) {
+  store.markIssued();
   const sent = new Map<PlayerId, ServerMessage[]>();
   const lobbyUpdates: { code: string; isPublic: boolean; players: number; joinable: boolean }[] = [];
   let alarmAt: number | null = null;
@@ -45,7 +57,7 @@ function makeHarness(store = new MemoryRoomStore(), bots?: { easy: BotStrategy }
     code: 'ROOM1',
     store,
     rng: makeRng(42),
-    now: () => 1_000,
+    now,
     makeToken: () => `tok-${++tokenSeq}`,
     bots,
     transport: {
@@ -178,7 +190,7 @@ describe('RoomService', () => {
     await h.service.handleDisconnect('p1');
     expect(h.getAlarm()).toBeNull();
     const versionBeforeAlarm = h.service.getSnapshot()!.game!.version;
-    h.service.onAlarm();
+    await h.service.onAlarm();
     expect(h.service.getSnapshot()!.game!.version).toBe(versionBeforeAlarm);
 
     // Reconnect p0 to take host role back, replace p1 with bot stub -> bot plays p1's turn.
@@ -218,7 +230,7 @@ describe('RoomService', () => {
     expect(restored.events[0]).toEqual({ type: 'drew', playerId: 'p1', source: 'pile' });
 
     // Alarm timeout works after restart.
-    h2.service.onAlarm();
+    await h2.service.onAlarm();
     expect(h2.service.getSnapshot()!.game!.version).toBe(afterVersion + 1);
   });
 
@@ -367,5 +379,102 @@ describe('RoomService', () => {
     await h.service.handleMessage('p0', { type: 'addBot', level: 'impossible' as BotLevel });
     expect(h.lastError('p0')).toBe('invalidAction');
     expect(h.service.getSnapshot()!.room.seats).toHaveLength(1);
+  });
+
+  it('reuses the turn deadline on reconnect and across actions in the same turn', async () => {
+    let now = 1_000;
+    const h = makeHarness(new MemoryRoomStore(), undefined, () => now);
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    const p1Token = h.service.getSnapshot()!.tokens.p1;
+    await h.service.handleMessage('p0', { type: 'startGame' });
+    expect(h.getAlarm()).toBe(31_000);
+
+    now = 1_500;
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
+    expect(h.getAlarm()).toBe(31_000);
+
+    const version = h.service.getSnapshot()!.game!.version;
+    await h.service.handleMessage('p1', {
+      type: 'action',
+      action: { type: 'draw', source: 'pile' },
+      version,
+    });
+    now = 1_600;
+    expect(h.getAlarm()).toBe(31_000);
+
+    const cardId = h.lastView('p1').hand[0].id;
+    await h.service.handleMessage('p1', {
+      type: 'action',
+      action: { type: 'discard', cardId },
+      version: h.service.getSnapshot()!.game!.version,
+    });
+    expect(h.service.getSnapshot()!.game!.turn.seat).toBe(0);
+    expect(h.getAlarm()).toBe(1_600 + 30_000);
+  });
+
+  it('gives a full limit after a disconnect pauses the turn', async () => {
+    let now = 1_000;
+    const h = makeHarness(new MemoryRoomStore(), undefined, () => now);
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    const p1Token = h.service.getSnapshot()!.tokens.p1;
+    await h.service.handleMessage('p0', { type: 'startGame' });
+    expect(h.getAlarm()).toBe(31_000);
+
+    now = 5_000;
+    await h.service.handleDisconnect('p1');
+    expect(h.getAlarm()).toBeNull();
+
+    now = 9_000;
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
+    expect(h.getAlarm()).toBe(9_000 + 30_000);
+  });
+
+  it('restores the saved turn deadline after a restart', async () => {
+    const store = new MemoryRoomStore();
+    let now = 1_000;
+    const h1 = makeHarness(store, undefined, () => now);
+    await h1.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h1.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    const p1Token = h1.service.getSnapshot()!.tokens.p1;
+    await h1.service.handleMessage('p0', { type: 'startGame' });
+    expect(h1.getAlarm()).toBe(31_000);
+
+    now = 2_000;
+    const h2 = makeHarness(store, undefined, () => now);
+    await h2.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
+    expect(h2.getAlarm()).toBe(31_000);
+  });
+
+  it('delists a public room when the game ends (D-034)', async () => {
+    const h = makeHarness();
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: true, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h.service.handleMessage('p0', { type: 'startGame' });
+
+    const snap = h.service.getSnapshot()!;
+    snap.game!.roundIndex = 7;
+    snap.game!.turn.seat = 1;
+    snap.game!.turn.phase = 'play';
+    snap.game!.turn.takenCardId = null;
+    snap.game!.turn.drawnCardId = null;
+    snap.game!.players[1].hand = [snap.game!.players[1].hand[0]];
+    const cardId = snap.game!.players[1].hand[0].id;
+    h.store.save('ROOM1', snap);
+
+    await h.service.handleMessage('p1', {
+      type: 'action',
+      action: { type: 'discard', cardId },
+      version: snap.game!.version,
+    });
+
+    expect(h.service.getSnapshot()!.game!.status).toBe('gameOver');
+    expect(h.lobbyUpdates[h.lobbyUpdates.length - 1]).toEqual({
+      code: 'ROOM1',
+      isPublic: true,
+      players: 0,
+      joinable: false,
+    });
   });
 });

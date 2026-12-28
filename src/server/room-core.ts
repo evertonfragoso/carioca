@@ -86,8 +86,16 @@ export class RoomService {
 
     switch (msg.type) {
       case 'createRoom':
+        if (connectionPlayerId) {
+          sendDirect({ type: 'error', code: 'invalidAction' });
+          return connectionPlayerId;
+        }
         return await this.createRoom(msg.nickname, msg.isPublic, msg.config, sendDirect);
       case 'joinRoom':
+        if (connectionPlayerId) {
+          sendDirect({ type: 'error', code: 'invalidAction' });
+          return connectionPlayerId;
+        }
         return await this.joinRoom(msg.code, msg.nickname, msg.token, sendDirect);
       case 'continue':
         if (!connectionPlayerId) return null;
@@ -103,7 +111,7 @@ export class RoomService {
         return connectionPlayerId;
       case 'action':
         if (!connectionPlayerId) return null;
-        this.applyAction(connectionPlayerId, msg.action, msg.version);
+        await this.applyAction(connectionPlayerId, msg.action, msg.version);
         return connectionPlayerId;
       default:
         sendDirect({ type: 'error', code: 'invalidAction' });
@@ -134,7 +142,7 @@ export class RoomService {
     config: GameConfig,
     sendDirect: (message: ServerMessage, to?: PlayerId | null) => void,
   ): Promise<PlayerId | null> {
-    if (this.snapshot) {
+    if (this.snapshot || !this.store.isIssued()) {
       sendDirect({ type: 'error', code: 'invalidAction' });
       return null;
     }
@@ -159,9 +167,9 @@ export class RoomService {
       readyForNextRound: [],
     };
     this.persist();
-    await this.updateLobby();
     sendDirect({ type: 'joined', playerId, token }, playerId);
     sendDirect({ type: 'room', room: this.snapshot.room }, playerId);
+    await this.updateLobby();
     return playerId;
   }
 
@@ -191,7 +199,6 @@ export class RoomService {
           seat.bot = null; // human takes back over from bot (RULES 5.6)
           this.ensureHost();
           this.persist();
-          await this.updateLobby();
           sendDirect({ type: 'joined', playerId: existingId, token }, existingId);
           sendDirect({ type: 'room', room }, existingId);
           this.broadcastRoom(existingId);
@@ -199,6 +206,7 @@ export class RoomService {
             sendDirect({ type: 'view', view: this.engine.view(this.snapshot.game, existingId), events: [] }, existingId);
           }
           this.maybeScheduleAlarm();
+          await this.updateLobby();
           return existingId;
         }
       }
@@ -220,10 +228,10 @@ export class RoomService {
     tokens[playerId] = newToken;
     this.ensureHost();
     this.persist();
-    await this.updateLobby();
     sendDirect({ type: 'joined', playerId, token: newToken }, playerId);
     sendDirect({ type: 'room', room }, playerId);
     this.broadcastRoom(playerId);
+    await this.updateLobby();
     return playerId;
   }
 
@@ -239,15 +247,16 @@ export class RoomService {
       this.ensureHost();
     }
 
-    // Disconnect on active player's turn pauses the game (clear alarm).
+    // Disconnect on active player's turn pauses the game (clear alarm and timer).
     if (game && game.status === 'playing' && game.players[game.turn.seat].id === playerId) {
+      this.snapshot.turnDeadline = null;
       this.transport.clearAlarm?.();
     }
 
     this.persist();
     this.broadcastRoom();
-    await this.updateLobby();
     this.maybeAdvanceRound();
+    await this.updateLobby();
   }
 
   private continueRound(playerId: PlayerId): void {
@@ -275,6 +284,7 @@ export class RoomService {
     this.snapshot.game = res.state;
     this.snapshot.events = [];
     this.snapshot.readyForNextRound = [];
+    this.snapshot.turnDeadline = null;
     this.persist();
     this.broadcastViews([]);
     this.maybeRunBots();
@@ -301,10 +311,10 @@ export class RoomService {
     this.snapshot.events = [];
     this.snapshot.readyForNextRound = [];
     this.persist();
-    await this.updateLobby();
     this.broadcastViews([]);
     this.maybeRunBots();
     this.maybeScheduleAlarm();
+    await this.updateLobby();
   }
 
   private async addBot(playerId: PlayerId, level: BotLevel, replaces?: PlayerId): Promise<void> {
@@ -328,11 +338,11 @@ export class RoomService {
       seat.bot = level;
       this.ensureHost();
       this.persist();
-      await this.updateLobby();
       this.broadcastRoom();
       this.maybeRunBots();
       this.maybeAdvanceRound();
       this.maybeScheduleAlarm();
+      await this.updateLobby();
       return;
     }
 
@@ -343,15 +353,15 @@ export class RoomService {
     const botId = `bot-${room.seats.length}`;
     room.seats.push({ id: botId, nickname: `Bot (${level})`, bot: level, connected: true });
     this.persist();
-    await this.updateLobby();
     this.broadcastRoom();
+    await this.updateLobby();
   }
 
-  private applyAction(
+  private async applyAction(
     playerId: PlayerId,
     action: Extract<ClientMessage, { type: 'action' }>['action'],
     version: number,
-  ): void {
+  ): Promise<void> {
     if (!this.snapshot || !this.snapshot.game) {
       this.sendError(playerId, 'roundNotActive');
       return;
@@ -372,9 +382,10 @@ export class RoomService {
     this.broadcastViews(res.events);
     this.maybeRunBots();
     this.maybeScheduleAlarm();
+    if (this.snapshot.game?.status === 'gameOver') await this.updateLobby();
   }
 
-  onAlarm(): void {
+  async onAlarm(): Promise<void> {
     if (!this.snapshot || !this.snapshot.game) return;
     const { game, room } = this.snapshot;
     if (game.status !== 'playing') return;
@@ -387,11 +398,13 @@ export class RoomService {
     const res = this.engine.timeout(game);
     if (!res.ok) return;
     this.snapshot.game = res.state;
+    this.snapshot.turnDeadline = null;
     this.appendEvents(res.events);
     this.persist();
     this.broadcastViews(res.events);
     this.maybeRunBots();
     this.maybeScheduleAlarm();
+    if (this.snapshot.game?.status === 'gameOver') await this.updateLobby();
   }
 
   private maybeRunBots(): void {
@@ -441,22 +454,33 @@ export class RoomService {
   }
 
   private maybeScheduleAlarm(): void {
-    if (!this.snapshot || !this.snapshot.game) {
-      this.transport.clearAlarm?.();
-      return;
-    }
+    if (!this.snapshot) return;
     const { game, room } = this.snapshot;
-    if (game.status !== 'playing' || !game.config.turnLimitSeconds) {
+    if (!game || game.status !== 'playing' || !game.config.turnLimitSeconds) {
+      this.clearTurnDeadline();
       this.transport.clearAlarm?.();
       return;
     }
     const currentId = game.players[game.turn.seat].id;
     const seat = room.seats.find((s) => s.id === currentId);
     if (seat && !seat.connected && seat.bot === null) {
+      this.clearTurnDeadline();
       this.transport.clearAlarm?.();
       return;
     }
-    this.transport.scheduleAlarm?.(this.now() + game.config.turnLimitSeconds * 1000);
+    let deadline = this.snapshot.turnDeadline;
+    if (!deadline || deadline.turnNumber !== game.turn.number) {
+      deadline = { turnNumber: game.turn.number, atMs: this.now() + game.config.turnLimitSeconds * 1000 };
+      this.snapshot.turnDeadline = deadline;
+      this.persist();
+    }
+    this.transport.scheduleAlarm?.(deadline.atMs);
+  }
+
+  private clearTurnDeadline(): void {
+    if (!this.snapshot || !this.snapshot.turnDeadline) return;
+    this.snapshot.turnDeadline = null;
+    this.persist();
   }
 
   private sendError(playerId: PlayerId, code: ServerErrorCode): void {
@@ -501,11 +525,12 @@ export class RoomService {
     if (!this.snapshot) return;
     const { room, game } = this.snapshot;
     const hasConnectedHuman = room.seats.some((s) => s.bot === null && s.connected);
-    const joinable = hasConnectedHuman && game === null && room.seats.length < MAX_PLAYERS;
+    const listed = hasConnectedHuman && game?.status !== 'gameOver';
+    const joinable = listed && game === null && room.seats.length < MAX_PLAYERS;
     await this.transport.onLobbyUpdate?.(
       room.code,
       room.isPublic,
-      hasConnectedHuman ? room.seats.length : 0,
+      listed ? room.seats.length : 0,
       joinable,
     );
   }

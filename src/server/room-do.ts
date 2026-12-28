@@ -83,6 +83,12 @@ export class RoomDO {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const code = url.searchParams.get('code') ?? '';
+    if (url.pathname === '/issue' && request.method === 'POST') {
+      if (!code) return new Response('Missing room code', { status: 400 });
+      if (this.store.isIssued()) return new Response('Room code already issued', { status: 409 });
+      this.store.markIssued();
+      return Response.json({ code });
+    }
     if (!code) return new Response('Missing room code', { status: 400 });
 
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
@@ -110,22 +116,21 @@ export class RoomDO {
 
     const service = this.serviceFor(code);
     const reply = (msg: ServerMessage) => {
+      if (msg.type === 'joined') {
+        ws.serializeAttachment?.({ playerId: msg.playerId, code } satisfies SocketAttachment);
+      }
       try {
         ws.send(JSON.stringify(msg));
       } catch {
         // Ignore closed sockets.
       }
     };
-    
+
     try {
       const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
       const msg = JSON.parse(raw) as ClientMessage;
       const previousId = att?.playerId ?? null;
-      // Temporarily attach before calling handleMessage so sendToPlayer works for a newly joined socket.
-      const nextId = await service.handleMessage(previousId, msg, reply);
-      if (nextId && nextId !== previousId) {
-        ws.serializeAttachment?.({ playerId: nextId, code } satisfies SocketAttachment);
-      }
+      await service.handleMessage(previousId, msg, reply);
     } catch {
       reply({ type: 'error', code: 'invalidAction' });
     }
@@ -133,7 +138,13 @@ export class RoomDO {
 
   async webSocketClose(ws: ServerWebSocket, code = 1000, reason = ''): Promise<void> {
     const att = this.getAttachment(ws);
-    if (att?.playerId && att.code) {
+    const otherSocketConnected =
+      att?.playerId !== null &&
+      att?.playerId !== undefined &&
+      (this.state.getWebSockets?.() ?? []).some(
+        (other) => other !== ws && this.getAttachment(other)?.playerId === att.playerId,
+      );
+    if (att?.playerId && att.code && !otherSocketConnected) {
       await this.serviceFor(att.code).handleDisconnect(att.playerId);
     }
     try {
@@ -150,6 +161,6 @@ export class RoomDO {
   async alarm(): Promise<void> {
     const code = this.store.getRoomCode();
     if (!code) return;
-    this.serviceFor(code).onAlarm();
+    await this.serviceFor(code).onAlarm();
   }
 }
