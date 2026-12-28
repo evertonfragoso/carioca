@@ -1,0 +1,284 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #f5f1e6;
+  background: #0b3d2e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse at 50% 0%, #237255 0%, #14503d 45%, #0b3d2e 100%);
+  background-attachment: fixed;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+.app {
+  width: min(100%, 34rem);
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 1rem 1rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.app-header h1 {
+  margin: 0.25rem 0 0;
+  text-align: center;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 2.1rem;
+  letter-spacing: 0.06em;
+  color: #f6e7b8;
+  text-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
+}
+
+.screens {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.panel {
+  padding: 1rem;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 1rem;
+  background: rgb(0 0 0 / 0.24);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2);
+}
+
+.panel h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+  color: #f6e7b8;
+}
+
+.panel p {
+  margin: 0.5rem 0 0;
+  line-height: 1.4;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.panel-heading h2 {
+  margin: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 0.95rem;
+  color: #e7dfc8;
+}
+
+.stack label {
+  margin-bottom: 0;
+}
+
+input[type='text'],
+select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: 0.65rem;
+  background: #f8f4e8;
+  color: #17241d;
+  font-size: 1rem;
+}
+
+select {
+  margin-bottom: 0.75rem;
+}
+
+input:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: 3px solid #ffd166;
+  outline-offset: 2px;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.checkbox input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: #f2c14e;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 0.65rem;
+  cursor: pointer;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+button.primary {
+  background: #f2c14e;
+  color: #1b2e25;
+}
+
+button.secondary {
+  border-color: rgb(255 255 255 / 0.35);
+  background: rgb(255 255 255 / 0.08);
+  color: #f5f1e6;
+}
+
+.panel > button {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.75rem;
+  line-height: 1.35;
+}
+
+.banner-info {
+  border: 1px solid rgb(255 209 102 / 0.45);
+  background: rgb(255 209 102 / 0.14);
+}
+
+.banner-error {
+  border: 1px solid rgb(255 138 128 / 0.6);
+  background: rgb(163 42 42 / 0.55);
+}
+
+.tag {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.room-list,
+.seat-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.room-item,
+.seat-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.65rem;
+  background: rgb(255 255 255 / 0.07);
+}
+
+.room-item > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.room-item span,
+.room-item strong {
+  font-size: 0.92rem;
+}
+
+.seat-item {
+  justify-content: flex-start;
+}
+
+.seat-number {
+  min-width: 4.5rem;
+  font-size: 0.8rem;
+  color: #cdc5ad;
+}
+
+.seat-name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.seat-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.3rem;
+}
+
+.room-header .label {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #cdc5ad;
+}
+
+.room-code {
+  margin: 0.2rem 0 0;
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: 1.8rem;
+  letter-spacing: 0.14em;
+  color: #f6e7b8;
+}
+
+@media (min-width: 640px) {
+  .app {
+    padding-top: 1.75rem;
+  }
+
+  .app-header h1 {
+    font-size: 2.4rem;
+  }
+
+  .panel {
+    padding: 1.25rem;
+  }
+}
