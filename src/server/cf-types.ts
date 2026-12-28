@@ -24,6 +24,8 @@ export interface DurableObjectState {
 export interface ServerWebSocket {
   send(message: string): void;
   close(code?: number, reason?: string): void;
+  serializeAttachment?(value: unknown): void;
+  deserializeAttachment?(): unknown;
 }
 
 export interface DurableObjectStub {

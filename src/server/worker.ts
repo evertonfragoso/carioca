@@ -13,6 +13,14 @@ export default {
       return env.LOBBY_DO.get(lobbyId).fetch(new Request('https://lobby/rooms'));
     }
 
+    if (url.pathname === '/rooms' && request.method === 'POST') {
+      const bytes = new Uint8Array(6);
+      crypto.getRandomValues(bytes);
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const code = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+      return Response.json({ code }, { status: 201 });
+    }
+
     const wsMatch = /^\/rooms\/([A-Za-z0-9_-]{4,16})\/ws$/.exec(url.pathname);
     if (wsMatch) {
       const code = wsMatch[1].toUpperCase();

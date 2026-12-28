@@ -7,6 +7,7 @@ export interface RoomSnapshot {
   game: GameState | null;
   events: GameEvent[]; // current round's public events (D-027)
   tokens: Record<PlayerId, string>; // secret reconnect tokens, never broadcast
+  readyForNextRound?: PlayerId[]; // D-030
 }
 
 export interface RoomStore {
@@ -20,6 +21,12 @@ export class SqlRoomStore implements RoomStore {
       `CREATE TABLE IF NOT EXISTS rooms (
         code TEXT PRIMARY KEY,
         data TEXT NOT NULL
+      )`,
+    );
+    this.sql.exec(
+      `CREATE TABLE IF NOT EXISTS meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
       )`,
     );
   }
@@ -38,12 +45,28 @@ export class SqlRoomStore implements RoomStore {
       code,
       JSON.stringify(data),
     );
+    this.setRoomCode(code);
+  }
+
+  setRoomCode(code: string): void {
+    this.sql.exec(
+      "INSERT INTO meta (key, value) VALUES ('roomCode', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      code,
+    );
+  }
+
+  getRoomCode(): string | null {
+    const rows = this.sql
+      .exec<{ value: string }>("SELECT value FROM meta WHERE key = 'roomCode'")
+      .toArray();
+    return rows.length > 0 ? rows[0].value : null;
   }
 }
 
 export interface PublicRoomSummary {
   code: string;
   players: number;
+  joinable: boolean;
 }
 
 export class SqlLobbyStore {
@@ -51,16 +74,19 @@ export class SqlLobbyStore {
     this.sql.exec(
       `CREATE TABLE IF NOT EXISTS lobby_rooms (
         code TEXT PRIMARY KEY,
-        players INTEGER NOT NULL
+        players INTEGER NOT NULL,
+        joinable INTEGER NOT NULL DEFAULT 1
       )`,
     );
   }
 
-  upsert(code: string, players: number): void {
+  upsert(code: string, players: number, joinable: boolean): void {
     this.sql.exec(
-      'INSERT INTO lobby_rooms (code, players) VALUES (?, ?) ON CONFLICT(code) DO UPDATE SET players = excluded.players',
+      `INSERT INTO lobby_rooms (code, players, joinable) VALUES (?, ?, ?)
+       ON CONFLICT(code) DO UPDATE SET players = excluded.players, joinable = excluded.joinable`,
       code,
       players,
+      joinable ? 1 : 0,
     );
   }
 
@@ -70,7 +96,10 @@ export class SqlLobbyStore {
 
   list(): PublicRoomSummary[] {
     return this.sql
-      .exec<PublicRoomSummary>('SELECT code, players FROM lobby_rooms ORDER BY code ASC')
-      .toArray();
+      .exec<{ code: string; players: number; joinable: number }>(
+        'SELECT code, players, joinable FROM lobby_rooms ORDER BY code ASC',
+      )
+      .toArray()
+      .map((r) => ({ code: r.code, players: r.players, joinable: r.joinable === 1 }));
   }
 }

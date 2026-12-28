@@ -1,0 +1,187 @@
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const PORT = 8790;
+const BASE_HTTP = `http://127.0.0.1:${PORT}`;
+const BASE_WS = `ws://127.0.0.1:${PORT}`;
+const PERSIST_DIR = mkdtempSync(join(tmpdir(), 'carioca-wrangler-'));
+
+function startWrangler() {
+  const child = spawn(
+    'npx',
+    ['wrangler', 'dev', '--port', String(PORT), '--persist-to', PERSIST_DIR, '--show-interactive-dev-session=false'],
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  child.stdout.on('data', () => {});
+  child.stderr.on('data', () => {});
+  return child;
+}
+
+async function waitForServer(timeoutMs = 20_000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(`${BASE_HTTP}/rooms`);
+      if (res.ok) return;
+    } catch {
+      // Server not ready yet.
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw new Error('wrangler dev did not become ready in time');
+}
+
+async function stopWrangler(child) {
+  if (!child || child.exitCode !== null) return;
+  child.kill('SIGTERM');
+  await new Promise((resolve) => {
+    const t = setTimeout(() => {
+      child.kill('SIGKILL');
+      resolve();
+    }, 3_000);
+    child.once('exit', () => {
+      clearTimeout(t);
+      resolve();
+    });
+  });
+}
+
+function connectWs(code) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`${BASE_WS}/rooms/${code}/ws`);
+    const queue = [];
+    const waiters = [];
+
+    ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(String(ev.data));
+      if (waiters.length > 0) {
+        waiters.shift()(msg);
+      } else {
+        queue.push(msg);
+      }
+    });
+
+    const nextMsg = (timeoutMs = 10_000) =>
+      new Promise((res, rej) => {
+        if (queue.length > 0) return res(queue.shift());
+        const t = setTimeout(() => rej(new Error('Timed out waiting for WebSocket message')), timeoutMs);
+        waiters.push((m) => {
+          clearTimeout(t);
+          res(m);
+        });
+      });
+
+    const waitForType = async (type, timeoutMs = 10_000) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const msg = await nextMsg(deadline - Date.now());
+        if (msg.type === type) return msg;
+        if (msg.type === 'error') throw new Error(`Server error: ${msg.code}`);
+      }
+      throw new Error(`Timed out waiting for message type: ${type}`);
+    };
+
+    ws.addEventListener('open', () => resolve({ ws, nextMsg, waitForType, send: (m) => ws.send(JSON.stringify(m)) }));
+    ws.addEventListener('error', (err) => reject(err));
+  });
+}
+
+async function main() {
+  let proc = null;
+  try {
+    console.log('1. Starting wrangler dev...');
+    proc = startWrangler();
+    await waitForServer();
+
+    console.log('2. Creating room via POST /rooms...');
+    const createRes = await fetch(`${BASE_HTTP}/rooms`, { method: 'POST' });
+    if (!createRes.ok) throw new Error(`POST /rooms failed: ${createRes.status}`);
+    const { code } = await createRes.json();
+    console.log(`   Room code: ${code}`);
+
+    const c1 = await connectWs(code);
+    c1.send({
+      type: 'createRoom',
+      nickname: 'Ana',
+      isPublic: true,
+      config: { preset: 'fast', wrap: false, turnLimitSeconds: null },
+    });
+    const joined = await c1.waitForType('joined');
+    await c1.waitForType('room');
+    const { playerId, token } = joined;
+    console.log(`   Joined as ${playerId} (token received)`);
+
+    const list1 = await (await fetch(`${BASE_HTTP}/rooms`)).json();
+    const entry1 = list1.rooms.find((r) => r.code === code);
+    if (!entry1 || !entry1.joinable) throw new Error(`Expected joinable room in list, got: ${JSON.stringify(list1)}`);
+    console.log(`   GET /rooms shows joinable=true`);
+
+    console.log('3. Adding easy bot and starting game...');
+    c1.send({ type: 'addBot', level: 'easy' });
+    await c1.waitForType('room');
+    c1.send({ type: 'startGame' });
+    let view = (await c1.waitForType('view')).view;
+
+    const list2 = await (await fetch(`${BASE_HTTP}/rooms`)).json();
+    const entry2 = list2.rooms.find((r) => r.code === code);
+    if (entry2 && entry2.joinable) throw new Error(`Started room should not be joinable: ${JSON.stringify(entry2)}`);
+    console.log(`   GET /rooms shows joinable=false after start`);
+
+    console.log('4. Playing turns until round 1 ends...');
+    let actions = 0;
+    while (view.status === 'playing' && actions < 400) {
+      if (view.turn.playerId === playerId) {
+        if (view.turn.phase === 'draw') {
+          c1.send({ type: 'action', action: { type: 'draw', source: 'pile' }, version: view.version });
+        } else {
+          const card = view.hand.find((c) => !c.joker) ?? view.hand[0];
+          c1.send({ type: 'action', action: { type: 'discard', cardId: card.id }, version: view.version });
+        }
+        actions++;
+      }
+      const next = await c1.waitForType('view', 15_000);
+      view = next.view;
+    }
+    if (view.status !== 'roundOver') throw new Error(`Round 1 did not finish (status=${view.status}, actions=${actions})`);
+    console.log(`   Round 1 finished in ${actions} human actions (version=${view.version})`);
+
+    console.log('5. Sending continue to enter round 2...');
+    c1.send({ type: 'continue' });
+    view = (await c1.waitForType('view')).view;
+    if (view.roundIndex !== 1 || view.status !== 'playing') {
+      throw new Error(`Expected roundIndex=1 playing, got roundIndex=${view.roundIndex} status=${view.status}`);
+    }
+    const savedVersion = view.version;
+    console.log(`   Now in round ${view.roundIndex + 1} (version=${savedVersion})`);
+
+    c1.ws.close();
+    console.log('6. Restarting wrangler dev...');
+    await stopWrangler(proc);
+    proc = startWrangler();
+    await waitForServer();
+
+    console.log('7. Reconnecting with secret token after restart...');
+    const c2 = await connectWs(code);
+    c2.send({ type: 'joinRoom', code, nickname: 'Ana', token });
+    const rejoined = await c2.waitForType('joined');
+    if (rejoined.playerId !== playerId) throw new Error(`Expected playerId=${playerId}, got ${rejoined.playerId}`);
+    await c2.waitForType('room');
+    const restoredView = (await c2.waitForType('view')).view;
+    if (restoredView.roundIndex !== 1 || restoredView.version < savedVersion) {
+      throw new Error(`State mismatch after restart: roundIndex=${restoredView.roundIndex}, version=${restoredView.version}`);
+    }
+    console.log(`   Reconnected as ${rejoined.playerId}, round=${restoredView.roundIndex + 1}, version=${restoredView.version}`);
+    c2.ws.close();
+    console.log('PASS: All live wrangler dev WebSocket checks passed.');
+  } finally {
+    await stopWrangler(proc);
+    rmSync(PERSIST_DIR, { recursive: true, force: true });
+  }
+}
+
+main().catch((err) => {
+  console.error('FAIL:', err);
+  process.exit(1);
+});

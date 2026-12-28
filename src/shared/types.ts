@@ -117,7 +117,7 @@ export type BotLevel = 'easy' | 'medium' | 'hard';
 export type ClientMessage =
   | { type: 'createRoom'; nickname: string; isPublic: boolean; config: GameConfig }
   | { type: 'joinRoom'; code: string; nickname: string; token?: string }
-  | { type: 'listRooms' }
+  | { type: 'continue' } // closed the round results
   | { type: 'startGame' }
   | { type: 'addBot'; level: BotLevel; replaces?: PlayerId }
   | { type: 'action'; action: Action; version: number };
@@ -132,9 +132,14 @@ export interface RoomInfo {
 export type ServerMessage =
   | { type: 'joined'; playerId: PlayerId; token: string }
   | { type: 'room'; room: RoomInfo }
-  | { type: 'rooms'; rooms: { code: string; players: number }[] }
   | { type: 'view'; view: PlayerView; events: GameEvent[] }
   | { type: 'error'; code: ErrorCode | 'roomNotFound' | 'roomFull' | 'notHost' | 'staleVersion' };
+
+// HTTP (D-031): POST /rooms -> { code }, GET /rooms -> RoomList.
+// A room socket is /rooms/:code/ws; createRoom is valid once, on a freshly issued code.
+export interface RoomList {
+  rooms: { code: string; players: number; joinable: boolean }[];
+}
 
 export interface BotStrategy {
   // Sees only what a human sees. events: this round's public events (D-027).

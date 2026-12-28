@@ -11,16 +11,17 @@ export class LobbyDO {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/rooms') {
-      return Response.json({ type: 'rooms', rooms: this.store.list() });
+      return Response.json({ rooms: this.store.list() });
     }
     if (request.method === 'POST' && url.pathname === '/rooms') {
       const body = (await request.json()) as {
         code: string;
         isPublic: boolean;
         players: number;
+        joinable?: boolean;
       };
       if (body.isPublic && body.players > 0) {
-        this.store.upsert(body.code, body.players);
+        this.store.upsert(body.code, body.players, Boolean(body.joinable));
       } else {
         this.store.remove(body.code);
       }

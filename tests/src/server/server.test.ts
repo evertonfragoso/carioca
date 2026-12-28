@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type {
   Action,
+  BotLevel,
   BotStrategy,
   GameConfig,
   GameEvent,
@@ -9,6 +10,7 @@ import type {
   Rng,
   ServerMessage,
 } from '../../../src/shared/index.js';
+import { createBot } from '../../../src/bots/index.js';
 import { RoomService } from '../../../src/server/room-core.js';
 import type { RoomSnapshot, RoomStore } from '../../../src/server/storage.js';
 
@@ -35,7 +37,7 @@ class MemoryRoomStore implements RoomStore {
 
 function makeHarness(store = new MemoryRoomStore(), bots?: { easy: BotStrategy }) {
   const sent = new Map<PlayerId, ServerMessage[]>();
-  const lobbyUpdates: { code: string; isPublic: boolean; players: number }[] = [];
+  const lobbyUpdates: { code: string; isPublic: boolean; players: number; joinable: boolean }[] = [];
   let alarmAt: number | null = null;
   let tokenSeq = 0;
 
@@ -58,8 +60,8 @@ function makeHarness(store = new MemoryRoomStore(), bots?: { easy: BotStrategy }
       clearAlarm() {
         alarmAt = null;
       },
-      onLobbyUpdate(code, isPublic, players) {
-        lobbyUpdates.push({ code, isPublic, players });
+      onLobbyUpdate(code, isPublic, players, joinable) {
+        lobbyUpdates.push({ code, isPublic, players, joinable });
       },
     },
   });
@@ -90,18 +92,18 @@ function makeHarness(store = new MemoryRoomStore(), bots?: { easy: BotStrategy }
 const CONFIG: GameConfig = { preset: 'fast', wrap: false, turnLimitSeconds: 30 };
 
 describe('RoomService', () => {
-  it('creates/joins a room, enforces server authority, and isolates private hands', () => {
+  it('creates/joins a room, enforces server authority, and isolates private hands', async () => {
     const h = makeHarness();
-    const p0 = h.service.handleMessage(null, {
+    const p0 = await h.service.handleMessage(null, {
       type: 'createRoom',
       nickname: 'Ana',
       isPublic: true,
       config: CONFIG,
     });
     expect(p0).toBe('p0');
-    expect(h.lobbyUpdates[0]).toEqual({ code: 'ROOM1', isPublic: true, players: 1 });
+    expect(h.lobbyUpdates[0]).toEqual({ code: 'ROOM1', isPublic: true, players: 1, joinable: true });
 
-    const p1 = h.service.handleMessage(null, {
+    const p1 = await h.service.handleMessage(null, {
       type: 'joinRoom',
       code: 'ROOM1',
       nickname: 'Ben',
@@ -109,11 +111,11 @@ describe('RoomService', () => {
     expect(p1).toBe('p1');
 
     // Non-host cannot start the game.
-    h.service.handleMessage('p1', { type: 'startGame' });
+    await h.service.handleMessage('p1', { type: 'startGame' });
     expect(h.lastError('p1')).toBe('notHost');
 
     // Host starts game.
-    h.service.handleMessage('p0', { type: 'startGame' });
+    await h.service.handleMessage('p0', { type: 'startGame' });
     const snap = h.service.getSnapshot()!;
     expect(snap.game).not.toBeNull();
     const v0 = h.lastView('p0');
@@ -132,7 +134,7 @@ describe('RoomService', () => {
     expect(v1.you).toBe('p1');
 
     // Stale version is rejected.
-    h.service.handleMessage('p1', {
+    await h.service.handleMessage('p1', {
       type: 'action',
       action: { type: 'draw', source: 'pile' },
       version: 999,
@@ -140,7 +142,7 @@ describe('RoomService', () => {
     expect(h.lastError('p1')).toBe('staleVersion');
 
     // Out-of-turn action is rejected even with valid version.
-    h.service.handleMessage('p0', {
+    await h.service.handleMessage('p0', {
       type: 'action',
       action: { type: 'draw', source: 'pile' },
       version: snap.game!.version,
@@ -148,7 +150,7 @@ describe('RoomService', () => {
     expect(h.lastError('p0')).toBe('notYourTurn');
   });
 
-  it('pauses on active-player disconnect, migrates host, runs bot stub, and allows reconnect reclaim', () => {
+  it('pauses on active-player disconnect, migrates host, runs bot stub, and allows reconnect reclaim', async () => {
     const seenEvents: (readonly GameEvent[])[] = [];
     const botStub: BotStrategy = {
       choose(view: PlayerView, events: readonly GameEvent[]): Action {
@@ -158,9 +160,9 @@ describe('RoomService', () => {
       },
     };
     const h = makeHarness(new MemoryRoomStore(), { easy: botStub });
-    h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
-    h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
-    h.service.handleMessage('p0', { type: 'startGame' });
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h.service.handleMessage('p0', { type: 'startGame' });
 
     const p1Joined = (h.sent.get('p1') ?? []).find((m) => m.type === 'joined') as Extract<
       ServerMessage,
@@ -169,38 +171,38 @@ describe('RoomService', () => {
     const p1Token = p1Joined.token;
 
     // Host disconnects -> host migrates to p1.
-    h.service.handleDisconnect('p0');
+    await h.service.handleDisconnect('p0');
     expect(h.service.getSnapshot()!.room.hostId).toBe('p1');
 
     // Active player (p1) disconnects -> game pauses (alarm cleared), onAlarm is a no-op.
-    h.service.handleDisconnect('p1');
+    await h.service.handleDisconnect('p1');
     expect(h.getAlarm()).toBeNull();
     const versionBeforeAlarm = h.service.getSnapshot()!.game!.version;
     h.service.onAlarm();
     expect(h.service.getSnapshot()!.game!.version).toBe(versionBeforeAlarm);
 
     // Reconnect p0 to take host role back, replace p1 with bot stub -> bot plays p1's turn.
-    h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ana', token: 'tok-1' });
-    h.service.handleMessage('p0', { type: 'addBot', level: 'easy', replaces: 'p1' });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ana', token: 'tok-1' });
+    await h.service.handleMessage('p0', { type: 'addBot', level: 'easy', replaces: 'p1' });
     expect(seenEvents.length).toBeGreaterThan(0);
     expect(h.service.getSnapshot()!.game!.version).toBeGreaterThan(versionBeforeAlarm);
 
     // p1 reconnects with secret token and takes over from the bot.
-    h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
     const p1Seat = h.service.getSnapshot()!.room.seats.find((s) => s.id === 'p1')!;
     expect(p1Seat.connected).toBe(true);
     expect(p1Seat.bot).toBeNull();
   });
 
-  it('survives restart by restoring snapshot from RoomStore (D-025)', () => {
+  it('survives restart by restoring snapshot from RoomStore (D-025)', async () => {
     const sharedStore = new MemoryRoomStore();
     const h1 = makeHarness(sharedStore);
-    h1.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: true, config: CONFIG });
-    h1.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
-    h1.service.handleMessage('p0', { type: 'startGame' });
+    await h1.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: true, config: CONFIG });
+    await h1.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h1.service.handleMessage('p0', { type: 'startGame' });
 
     const beforeVersion = h1.service.getSnapshot()!.game!.version;
-    h1.service.handleMessage('p1', {
+    await h1.service.handleMessage('p1', {
       type: 'action',
       action: { type: 'draw', source: 'pile' },
       version: beforeVersion,
@@ -218,5 +220,152 @@ describe('RoomService', () => {
     // Alarm timeout works after restart.
     h2.service.onAlarm();
     expect(h2.service.getSnapshot()!.game!.version).toBe(afterVersion + 1);
+  });
+
+  it('rejects a second createRoom on an existing code', async () => {
+    const h = makeHarness();
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: true, config: CONFIG });
+    const errors: ServerMessage[] = [];
+    const second = await h.service.handleMessage(
+      null,
+      { type: 'createRoom', nickname: 'Eve', isPublic: true, config: CONFIG },
+      (m) => errors.push(m),
+    );
+    expect(second).toBeNull();
+    expect(errors).toContainEqual({ type: 'error', code: 'invalidAction' });
+    expect(h.service.getSnapshot()!.room.seats[0].nickname).toBe('Ana');
+  });
+
+  it('rejects replacing a connected human player with a bot', async () => {
+    const h = makeHarness();
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h.service.handleMessage('p0', { type: 'addBot', level: 'easy', replaces: 'p1' });
+    expect(h.lastError('p0')).toBe('invalidAction');
+    expect(h.service.getSnapshot()!.room.seats[1].bot).toBeNull();
+  });
+
+  it('sends roomNotFound and roomFull errors on failed joinRoom', async () => {
+    const h = makeHarness();
+    const notFoundErrors: ServerMessage[] = [];
+    await h.service.handleMessage(
+      null,
+      { type: 'joinRoom', code: 'NOPE', nickname: 'Ana' },
+      (m) => notFoundErrors.push(m),
+    );
+    expect(notFoundErrors).toContainEqual({ type: 'error', code: 'roomNotFound' });
+
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: true, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Cara' });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Dan' });
+
+    const fullErrors: ServerMessage[] = [];
+    await h.service.handleMessage(
+      null,
+      { type: 'joinRoom', code: 'ROOM1', nickname: 'Eve' },
+      (m) => fullErrors.push(m),
+    );
+    expect(fullErrors).toContainEqual({ type: 'error', code: 'roomFull' });
+  });
+
+  it('validates nickname and config on createRoom and joinRoom', async () => {
+    const h = makeHarness();
+    const errors: ServerMessage[] = [];
+    await h.service.handleMessage(
+      null,
+      { type: 'createRoom', nickname: '   ', isPublic: true, config: CONFIG },
+      (m) => errors.push(m),
+    );
+    await h.service.handleMessage(
+      null,
+      {
+        type: 'createRoom',
+        nickname: 'Ana',
+        isPublic: true,
+        config: { preset: 'invalid' as GameConfig['preset'], wrap: false, turnLimitSeconds: null },
+      },
+      (m) => errors.push(m),
+    );
+    expect(errors).toEqual([
+      { type: 'error', code: 'invalidAction' },
+      { type: 'error', code: 'invalidAction' },
+    ]);
+    expect(h.service.getSnapshot()).toBeNull();
+  });
+
+  it('advances to next round when all connected humans send continue (D-030)', async () => {
+    const h = makeHarness();
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h.service.handleMessage('p0', { type: 'startGame' });
+
+    const snap = h.service.getSnapshot()!;
+    snap.game!.status = 'roundOver';
+    h.store.save('ROOM1', snap);
+
+    await h.service.handleMessage('p0', { type: 'continue' });
+    expect(h.service.getSnapshot()!.game!.roundIndex).toBe(0);
+
+    await h.service.handleMessage('p1', { type: 'continue' });
+    expect(h.service.getSnapshot()!.game!.status).toBe('playing');
+    expect(h.service.getSnapshot()!.game!.roundIndex).toBe(1);
+  });
+
+  it('marks started/full rooms unjoinable and delists rooms with no connected humans (D-032)', async () => {
+    const h = makeHarness();
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: true, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h.service.handleMessage('p0', { type: 'startGame' });
+
+    const lastAfterStart = h.lobbyUpdates[h.lobbyUpdates.length - 1];
+    expect(lastAfterStart).toEqual({ code: 'ROOM1', isPublic: true, players: 2, joinable: false });
+
+    await h.service.handleDisconnect('p0');
+    await h.service.handleDisconnect('p1');
+    const lastAfterEmpty = h.lobbyUpdates[h.lobbyUpdates.length - 1];
+    expect(lastAfterEmpty).toEqual({ code: 'ROOM1', isPublic: true, players: 0, joinable: false });
+  });
+
+  it('runs a real bot without stalling on the bot turn', async () => {
+    const h = makeHarness(new MemoryRoomStore(), { easy: createBot('easy', makeRng(9)) });
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleMessage('p0', { type: 'addBot', level: 'easy' });
+    await h.service.handleMessage('p0', { type: 'startGame' });
+
+    const snap = h.service.getSnapshot()!;
+    expect(snap.game!.version).toBeGreaterThan(0);
+    expect(snap.game!.players[snap.game!.turn.seat].id).toBe('p0');
+    expect(h.lastView('p0').turn.playerId).toBe('p0');
+  });
+
+  it('falls back to a timeout when a bot returns an illegal action', async () => {
+    const broken: BotStrategy = {
+      choose: () => ({ type: 'discard', cardId: 'not-in-hand' }),
+    };
+    const h = makeHarness(new MemoryRoomStore(), { easy: broken });
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleMessage('p0', { type: 'addBot', level: 'easy' });
+    await h.service.handleMessage('p0', { type: 'startGame' });
+
+    const snap = h.service.getSnapshot()!;
+    expect(snap.game!.version).toBe(1);
+    expect(snap.game!.players[snap.game!.turn.seat].id).toBe('p0');
+  });
+
+  it('migrates host to a player who joins after the old host left', async () => {
+    const h = makeHarness();
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleDisconnect('p0');
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    expect(h.service.getSnapshot()!.room.hostId).toBe('p1');
+  });
+
+  it('rejects an unknown bot level', async () => {
+    const h = makeHarness();
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleMessage('p0', { type: 'addBot', level: 'impossible' as BotLevel });
+    expect(h.lastError('p0')).toBe('invalidAction');
+    expect(h.service.getSnapshot()!.room.seats).toHaveLength(1);
   });
 });

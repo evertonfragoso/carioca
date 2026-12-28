@@ -1,4 +1,5 @@
-import type { ClientMessage, PlayerId, ServerMessage } from '../shared/index.js';
+import { createBot } from '../bots/index.js';
+import type { BotLevel, BotStrategy, ClientMessage, PlayerId, ServerMessage } from '../shared/index.js';
 import type { DurableObjectState, Env, ServerWebSocket } from './cf-types.js';
 import { RoomService } from './room-core.js';
 import { SqlRoomStore } from './storage.js';
@@ -8,36 +9,71 @@ declare const WebSocketPair: {
   new (): { 0: ServerWebSocket; 1: ServerWebSocket };
 };
 
+interface SocketAttachment {
+  playerId: PlayerId | null;
+  code: string;
+}
+
+function makeBots(): Record<BotLevel, BotStrategy> {
+  const rng = { next: () => Math.random() };
+  return {
+    easy: createBot('easy', rng),
+    medium: createBot('medium', rng),
+    hard: createBot('hard', rng),
+  };
+}
+
 export class RoomDO {
   private readonly state: DurableObjectState;
   private readonly env: Env;
   private readonly store: SqlRoomStore;
-  private readonly sockets = new Map<PlayerId, ServerWebSocket>();
+  private readonly bots: Record<BotLevel, BotStrategy>;
 
   constructor(state: DurableObjectState, env: Env) {
     this.state = state;
     this.env = env;
     this.store = new SqlRoomStore(state.storage.sql);
+    this.bots = makeBots();
+  }
+
+  private getAttachment(ws: ServerWebSocket): SocketAttachment | null {
+    const raw = ws.deserializeAttachment?.();
+    if (!raw || typeof raw !== 'object') return null;
+    const att = raw as Partial<SocketAttachment>;
+    if (typeof att.code !== 'string') return null;
+    return { playerId: typeof att.playerId === 'string' ? att.playerId : null, code: att.code };
+  }
+
+  private sendToPlayer(playerId: PlayerId, message: ServerMessage): void {
+    const payload = JSON.stringify(message);
+    for (const ws of this.state.getWebSockets?.() ?? []) {
+      const att = this.getAttachment(ws);
+      if (att?.playerId === playerId) {
+        try {
+          ws.send(payload);
+        } catch {
+          // Ignore closed sockets.
+        }
+      }
+    }
   }
 
   private serviceFor(code: string): RoomService {
     return new RoomService({
       code,
       store: this.store,
+      bots: this.bots,
       transport: {
-        send: (playerId: PlayerId, message: ServerMessage) => {
-          const ws = this.sockets.get(playerId);
-          if (ws) ws.send(JSON.stringify(message));
-        },
+        send: (playerId: PlayerId, message: ServerMessage) => this.sendToPlayer(playerId, message),
         scheduleAlarm: (atMs: number) => this.state.storage.setAlarm(atMs),
         clearAlarm: () => this.state.storage.deleteAlarm(),
-        onLobbyUpdate: (roomCode, isPublic, players) => {
+        onLobbyUpdate: async (roomCode, isPublic, players, joinable) => {
           const lobbyId = this.env.LOBBY_DO.idFromName('global');
           const lobby = this.env.LOBBY_DO.get(lobbyId);
-          void lobby.fetch('https://lobby/rooms', {
+          await lobby.fetch('https://lobby/rooms', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ code: roomCode, isPublic, players }),
+            body: JSON.stringify({ code: roomCode, isPublic, players, joinable }),
           });
         },
       },
@@ -53,44 +89,67 @@ export class RoomDO {
       return new Response('Expected WebSocket', { status: 426 });
     }
 
+    this.store.setRoomCode(code);
+
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
     this.state.acceptWebSocket?.(server);
-
-    const service = this.serviceFor(code);
-    let connectionPlayerId: PlayerId | null = null;
-
-    const wsTarget = server as unknown as {
-      addEventListener?: (type: string, listener: (ev: { data?: unknown }) => void) => void;
-    };
-    wsTarget.addEventListener?.('message', (ev) => {
-      try {
-        const raw = typeof ev.data === 'string' ? ev.data : '';
-        const msg = JSON.parse(raw) as ClientMessage;
-        const nextId = service.handleMessage(connectionPlayerId, msg);
-        if (nextId && nextId !== connectionPlayerId) {
-          connectionPlayerId = nextId;
-          this.sockets.set(nextId, server);
-        }
-      } catch {
-        server.send(JSON.stringify({ type: 'error', code: 'invalidAction' } satisfies ServerMessage));
-      }
-    });
-    wsTarget.addEventListener?.('close', () => {
-      if (connectionPlayerId) {
-        this.sockets.delete(connectionPlayerId);
-        service.handleDisconnect(connectionPlayerId);
-      }
-    });
+    server.serializeAttachment?.({ playerId: null, code } satisfies SocketAttachment);
 
     return new Response(null, { status: 101, webSocket: client } as ResponseInit);
   }
 
-  async alarm(): Promise<void> {
-    const snap = this.store.load('');
-    if (snap) {
-      this.serviceFor(snap.room.code).onAlarm();
+  async webSocketMessage(ws: ServerWebSocket, message: string | ArrayBuffer): Promise<void> {
+    const att = this.getAttachment(ws);
+    const code = att?.code ?? this.store.getRoomCode() ?? '';
+    if (!code) {
+      ws.send(JSON.stringify({ type: 'error', code: 'roomNotFound' } satisfies ServerMessage));
+      return;
     }
+
+    const service = this.serviceFor(code);
+    const reply = (msg: ServerMessage) => {
+      try {
+        ws.send(JSON.stringify(msg));
+      } catch {
+        // Ignore closed sockets.
+      }
+    };
+    
+    try {
+      const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
+      const msg = JSON.parse(raw) as ClientMessage;
+      const previousId = att?.playerId ?? null;
+      // Temporarily attach before calling handleMessage so sendToPlayer works for a newly joined socket.
+      const nextId = await service.handleMessage(previousId, msg, reply);
+      if (nextId && nextId !== previousId) {
+        ws.serializeAttachment?.({ playerId: nextId, code } satisfies SocketAttachment);
+      }
+    } catch {
+      reply({ type: 'error', code: 'invalidAction' });
+    }
+  }
+
+  async webSocketClose(ws: ServerWebSocket, code = 1000, reason = ''): Promise<void> {
+    const att = this.getAttachment(ws);
+    if (att?.playerId && att.code) {
+      await this.serviceFor(att.code).handleDisconnect(att.playerId);
+    }
+    try {
+      ws.close(code, reason);
+    } catch {
+      // Socket is already closed.
+    }
+  }
+
+  async webSocketError(ws: ServerWebSocket): Promise<void> {
+    await this.webSocketClose(ws);
+  }
+
+  async alarm(): Promise<void> {
+    const code = this.store.getRoomCode();
+    if (!code) return;
+    this.serviceFor(code).onAlarm();
   }
 }
