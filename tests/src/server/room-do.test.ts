@@ -183,6 +183,15 @@ function send(room: RoomDO, ws: FakeSocket, msg: ClientMessage): Promise<void> {
   return room.webSocketMessage(ws, JSON.stringify(msg));
 }
 
+function lastView(ws: FakeSocket): Extract<ServerMessage, { type: 'view' }> {
+  const views = ws.messages().filter(
+    (m): m is Extract<ServerMessage, { type: 'view' }> => m.type === 'view',
+  );
+  const view = views.at(-1);
+  if (!view) throw new Error('No view sent');
+  return view;
+}
+
 async function waitFor(predicate: () => boolean, label: string): Promise<void> {
   for (let i = 0; i < 100; i++) {
     if (predicate()) return;
@@ -366,6 +375,7 @@ describe('RoomDO sockets and concurrent messages', () => {
       vi.setSystemTime(5_000);
       await room.webSocketClose(ws1);
       expect(state.alarmAt).toBeNull();
+      expect(lastView(ws0).turnRemainingMs).toBeNull();
 
       vi.setSystemTime(9_000);
       const ws1b = await connect(room);
@@ -376,6 +386,7 @@ describe('RoomDO sockets and concurrent messages', () => {
         token: p1Token,
       });
       expect(state.alarmAt).toBe(39_000);
+      expect(lastView(ws0).turnRemainingMs).toBe(30_000);
     } finally {
       vi.useRealTimers();
     }

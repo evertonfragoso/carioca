@@ -283,12 +283,30 @@ export function App() {
     connectSaved(saved, true);
   }
 
+  function leaveRoom(): void {
+    clearReconnectTimer();
+    closeSocket();
+    pendingRef.current = null;
+    reconnectAttemptsRef.current = 0;
+    clearSession();
+    updateSession(null);
+    setRoom(null);
+    setViewMessage(null);
+    setStatus('idle');
+    setError(null);
+  }
+
   const showConnectionBanner = session !== null && (status === 'reconnecting' || status === 'disconnected');
 
   return (
     <div className="app">
       <header className="app-header">
         <h1>{esCL.appTitle}</h1>
+        {session && (
+          <button type="button" className="secondary" onClick={leaveRoom}>
+            {esCL.actions.leave}
+          </button>
+        )}
       </header>
 
       {showConnectionBanner && (

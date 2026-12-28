@@ -124,4 +124,7 @@ test('creates a room, adds a bot, starts a game and reconnects with the saved to
 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Partida iniciada' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Salir' }).click();
+  await expect(page.getByRole('heading', { name: 'Salas públicas' })).toBeVisible();
 });

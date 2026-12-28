@@ -205,16 +205,22 @@ export class RoomService {
           sendDirect({ type: 'room', room }, existingId);
           this.broadcastRoom(existingId);
           if (this.snapshot.game) {
-            sendDirect(
-              {
-                type: 'view',
-                view: this.engine.view(this.snapshot.game, existingId),
-                events: [],
-                turnRemainingMs: this.turnRemainingMs(),
-                lastRound: this.snapshot.lastRound ?? null,
-              },
-              existingId,
-            );
+            const game = this.snapshot.game;
+            const onTurn = game.status === 'playing' && game.players[game.turn.seat].id === existingId;
+            if (onTurn) {
+              this.broadcastViews([]);
+            } else {
+              sendDirect(
+                {
+                  type: 'view',
+                  view: this.engine.view(game, existingId),
+                  events: [],
+                  turnRemainingMs: this.turnRemainingMs(),
+                  lastRound: this.snapshot.lastRound ?? null,
+                },
+                existingId,
+              );
+            }
           }
           await this.updateLobby();
           return existingId;
@@ -261,6 +267,7 @@ export class RoomService {
     if (game && game.status === 'playing' && game.players[game.turn.seat].id === playerId) {
       this.snapshot.turnDeadline = null;
       this.transport.clearAlarm?.();
+      this.broadcastViews([]);
     }
 
     this.persist();

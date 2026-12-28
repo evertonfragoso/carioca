@@ -17,6 +17,7 @@ export const esCL = {
     addBot: 'Agregar bot',
     startGame: 'Iniciar partida',
     retry: 'Reintentar',
+    leave: 'Salir',
   },
   status: {
     connecting: 'Conectando…',
