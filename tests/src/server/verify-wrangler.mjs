@@ -94,6 +94,12 @@ function connectWs(code) {
   });
 }
 
+function assertViewFields(msg, label) {
+  if (!('turnRemainingMs' in msg) || !('lastRound' in msg)) {
+    throw new Error(`${label}: view missing turnRemainingMs or lastRound`);
+  }
+}
+
 async function main() {
   let proc = null;
   try {
@@ -112,7 +118,7 @@ async function main() {
       type: 'createRoom',
       nickname: 'Ana',
       isPublic: true,
-      config: { preset: 'fast', wrap: false, turnLimitSeconds: null },
+      config: { preset: 'fast', wrap: false, turnLimitSeconds: 300 },
     });
     const joined = await c1.waitForType('joined');
     await c1.waitForType('room');
@@ -128,7 +134,13 @@ async function main() {
     c1.send({ type: 'addBot', level: 'easy' });
     await c1.waitForType('room');
     c1.send({ type: 'startGame' });
-    let view = (await c1.waitForType('view')).view;
+    const initialViewMsg = await c1.waitForType('view');
+    assertViewFields(initialViewMsg, 'initial view');
+    if (typeof initialViewMsg.turnRemainingMs !== 'number' || initialViewMsg.turnRemainingMs <= 0) {
+      throw new Error(`Expected positive turnRemainingMs at start, got ${initialViewMsg.turnRemainingMs}`);
+    }
+    if (initialViewMsg.lastRound !== null) throw new Error('Expected lastRound=null at start');
+    let view = initialViewMsg.view;
 
     const list2 = await (await fetch(`${BASE_HTTP}/rooms`)).json();
     const entry2 = list2.rooms.find((r) => r.code === code);
@@ -148,6 +160,19 @@ async function main() {
         actions++;
       }
       const next = await c1.waitForType('view', 15_000);
+      assertViewFields(next, 'turn view');
+      if (next.view.status === 'playing') {
+        if (typeof next.turnRemainingMs !== 'number' || next.turnRemainingMs < 0) {
+          throw new Error(`Expected numeric turnRemainingMs while playing, got ${next.turnRemainingMs}`);
+        }
+      } else {
+        if (next.turnRemainingMs !== null) {
+          throw new Error(`Expected turnRemainingMs=null when not playing, got ${next.turnRemainingMs}`);
+        }
+        if (!next.lastRound || typeof next.lastRound.winnerId !== 'string') {
+          throw new Error(`Expected lastRound on round end, got ${JSON.stringify(next.lastRound)}`);
+        }
+      }
       view = next.view;
     }
     if (view.status !== 'roundOver') throw new Error(`Round 1 did not finish (status=${view.status}, actions=${actions})`);
@@ -155,7 +180,13 @@ async function main() {
 
     console.log('5. Sending continue to enter round 2...');
     c1.send({ type: 'continue' });
-    view = (await c1.waitForType('view')).view;
+    const round2Msg = await c1.waitForType('view');
+    assertViewFields(round2Msg, 'round 2 view');
+    if (round2Msg.turnRemainingMs === null || round2Msg.turnRemainingMs <= 0) {
+      throw new Error(`Expected positive turnRemainingMs in round 2, got ${round2Msg.turnRemainingMs}`);
+    }
+    if (round2Msg.lastRound !== null) throw new Error('Expected lastRound=null after next round started');
+    view = round2Msg.view;
     if (view.roundIndex !== 1 || view.status !== 'playing') {
       throw new Error(`Expected roundIndex=1 playing, got roundIndex=${view.roundIndex} status=${view.status}`);
     }
@@ -174,7 +205,13 @@ async function main() {
     const rejoined = await c2.waitForType('joined');
     if (rejoined.playerId !== playerId) throw new Error(`Expected playerId=${playerId}, got ${rejoined.playerId}`);
     await c2.waitForType('room');
-    const restoredView = (await c2.waitForType('view')).view;
+    const restoredMsg = await c2.waitForType('view');
+    assertViewFields(restoredMsg, 'restored view');
+    if (typeof restoredMsg.turnRemainingMs !== 'number' || restoredMsg.turnRemainingMs <= 0) {
+      throw new Error(`Expected positive turnRemainingMs after restart, got ${restoredMsg.turnRemainingMs}`);
+    }
+    if (restoredMsg.lastRound !== null) throw new Error('Expected lastRound=null after restart');
+    const restoredView = restoredMsg.view;
     if (restoredView.roundIndex !== 1 || restoredView.version < savedVersion) {
       throw new Error(`State mismatch after restart: roundIndex=${restoredView.roundIndex}, version=${restoredView.version}`);
     }

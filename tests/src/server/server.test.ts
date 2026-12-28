@@ -11,6 +11,7 @@ import type {
   ServerMessage,
 } from '../../../src/shared/index.js';
 import { createBot } from '../../../src/bots/index.js';
+import { scoreHand } from '../../../src/engine/index.js';
 import { RoomService } from '../../../src/server/room-core.js';
 import type { RoomSnapshot, RoomStore } from '../../../src/server/storage.js';
 
@@ -84,12 +85,15 @@ function makeHarness(
     sent,
     lobbyUpdates,
     getAlarm: () => alarmAt,
-    lastView(playerId: PlayerId): PlayerView {
+    lastViewMessage(playerId: PlayerId): Extract<ServerMessage, { type: 'view' }> {
       const msgs = sent.get(playerId) ?? [];
       for (let i = msgs.length - 1; i >= 0; i--) {
-        if (msgs[i].type === 'view') return (msgs[i] as Extract<ServerMessage, { type: 'view' }>).view;
+        if (msgs[i].type === 'view') return msgs[i] as Extract<ServerMessage, { type: 'view' }>;
       }
       throw new Error(`No view sent to ${playerId}`);
+    },
+    lastView(playerId: PlayerId): PlayerView {
+      return this.lastViewMessage(playerId).view;
     },
     lastError(playerId: PlayerId) {
       const msgs = sent.get(playerId) ?? [];
@@ -393,6 +397,8 @@ describe('RoomService', () => {
     now = 1_500;
     await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
     expect(h.getAlarm()).toBe(31_000);
+    expect(h.lastViewMessage('p1').turnRemainingMs).toBe(29_500);
+    expect(h.lastViewMessage('p1').lastRound).toBeNull();
 
     const version = h.service.getSnapshot()!.game!.version;
     await h.service.handleMessage('p1', {
@@ -429,6 +435,7 @@ describe('RoomService', () => {
     now = 9_000;
     await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
     expect(h.getAlarm()).toBe(9_000 + 30_000);
+    expect(h.lastViewMessage('p1').turnRemainingMs).toBe(30_000);
   });
 
   it('restores the saved turn deadline after a restart', async () => {
@@ -476,5 +483,180 @@ describe('RoomService', () => {
       players: 0,
       joinable: false,
     });
+  });
+
+  it('adds turnRemainingMs and lastRound to every view with clamping and null cases (D-038)', async () => {
+    let now = 1_000;
+    const h = makeHarness(new MemoryRoomStore(), undefined, () => now);
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h.service.handleMessage('p0', { type: 'startGame' });
+
+    expect(h.lastViewMessage('p0').turnRemainingMs).toBe(30_000);
+    expect(h.lastViewMessage('p0').lastRound).toBeNull();
+
+    now = 4_000;
+    const version = h.service.getSnapshot()!.game!.version;
+    await h.service.handleMessage('p1', {
+      type: 'action',
+      action: { type: 'draw', source: 'pile' },
+      version,
+    });
+    expect(h.lastViewMessage('p1').turnRemainingMs).toBe(27_000);
+
+    const cardId = h.lastView('p1').hand[0].id;
+    now = 5_000;
+    await h.service.handleMessage('p1', {
+      type: 'action',
+      action: { type: 'discard', cardId },
+      version: h.service.getSnapshot()!.game!.version,
+    });
+    expect(h.lastViewMessage('p0').turnRemainingMs).toBe(30_000);
+
+    now = 40_000;
+    const expired = makeHarness(new MemoryRoomStore(), undefined, () => now);
+    await expired.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await expired.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await expired.service.handleMessage('p0', { type: 'startGame' });
+    now = 41_000;
+    const token = expired.service.getSnapshot()!.tokens.p0;
+    await expired.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ana', token });
+    expect(expired.lastViewMessage('p0').turnRemainingMs).toBe(29_000);
+    now = 70_000;
+    await expired.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ana', token });
+    expect(expired.lastViewMessage('p0').turnRemainingMs).toBe(0);
+
+    const noLimit = makeHarness(new MemoryRoomStore(), undefined, () => now);
+    await noLimit.service.handleMessage(null, {
+      type: 'createRoom',
+      nickname: 'Ana',
+      isPublic: false,
+      config: { ...CONFIG, turnLimitSeconds: null },
+    });
+    await noLimit.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await noLimit.service.handleMessage('p0', { type: 'startGame' });
+    expect(noLimit.lastViewMessage('p0').turnRemainingMs).toBeNull();
+
+    for (const msg of h.sent.get('p0') ?? []) {
+      if (msg.type !== 'view') continue;
+      expect(msg).toHaveProperty('turnRemainingMs');
+      expect(msg).toHaveProperty('lastRound');
+    }
+  });
+
+  it('sets lastRound on round over, clears it on the next round, and reports game winners (D-038)', async () => {
+    let now = 1_000;
+    const h = makeHarness(new MemoryRoomStore(), undefined, () => now);
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h.service.handleMessage('p0', { type: 'startGame' });
+
+    let snap = h.service.getSnapshot()!;
+    snap.game!.turn.seat = 1;
+    snap.game!.turn.phase = 'play';
+    snap.game!.turn.takenCardId = null;
+    snap.game!.turn.drawnCardId = null;
+    const lastCard = snap.game!.players[1].hand[0];
+    snap.game!.players[1].hand = [lastCard];
+
+    await h.service.handleMessage('p1', {
+      type: 'action',
+      action: { type: 'discard', cardId: lastCard.id },
+      version: snap.game!.version,
+    });
+
+    const roundOverView = h.lastViewMessage('p1');
+    expect(roundOverView.view.status).toBe('roundOver');
+    expect(roundOverView.turnRemainingMs).toBeNull();
+    expect(roundOverView.lastRound).toEqual({
+      winnerId: 'p1',
+      points: { p0: scoreHand(snap.game!.players[0].hand), p1: 0 },
+      gameWinnerIds: null,
+    });
+
+    await h.service.handleMessage('p0', { type: 'continue' });
+    await h.service.handleMessage('p1', { type: 'continue' });
+    const nextRoundView = h.lastViewMessage('p0');
+    expect(nextRoundView.view.status).toBe('playing');
+    expect(nextRoundView.view.roundIndex).toBe(1);
+    expect(nextRoundView.lastRound).toBeNull();
+    expect(nextRoundView.turnRemainingMs).toBe(30_000);
+
+    snap = h.service.getSnapshot()!;
+    snap.game!.roundIndex = 7;
+    snap.game!.turn.seat = 1;
+    snap.game!.turn.phase = 'play';
+    snap.game!.turn.takenCardId = null;
+    snap.game!.turn.drawnCardId = null;
+    snap.game!.players[0].score = 5;
+    snap.game!.players[1].score = 0;
+    const gameLastCard = snap.game!.players[1].hand[0];
+    snap.game!.players[1].hand = [gameLastCard];
+
+    await h.service.handleMessage('p1', {
+      type: 'action',
+      action: { type: 'discard', cardId: gameLastCard.id },
+      version: snap.game!.version,
+    });
+    const gameOverView = h.lastViewMessage('p1');
+    expect(gameOverView.view.status).toBe('gameOver');
+    expect(gameOverView.turnRemainingMs).toBeNull();
+    expect(gameOverView.lastRound).toEqual({
+      winnerId: 'p1',
+      points: { p0: scoreHand(snap.game!.players[0].hand), p1: 0 },
+      gameWinnerIds: ['p1'],
+    });
+  });
+
+  it('restores turnRemainingMs and lastRound after a server restart (D-038)', async () => {
+    let now = 1_000;
+    const store = new MemoryRoomStore();
+    const h1 = makeHarness(store, undefined, () => now);
+    await h1.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h1.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h1.service.handleMessage('p0', { type: 'startGame' });
+    const snapshot = h1.service.getSnapshot()!;
+    const p1Token = snapshot.tokens.p1;
+
+    snapshot.game!.turn.seat = 1;
+    snapshot.game!.turn.phase = 'play';
+    snapshot.game!.turn.takenCardId = null;
+    snapshot.game!.turn.drawnCardId = null;
+    const lastCard = snapshot.game!.players[1].hand[0];
+    snapshot.game!.players[1].hand = [lastCard];
+    await h1.service.handleMessage('p1', {
+      type: 'action',
+      action: { type: 'discard', cardId: lastCard.id },
+      version: snapshot.game!.version,
+    });
+    const expectedLastRound = h1.lastViewMessage('p1').lastRound;
+    expect(expectedLastRound).not.toBeNull();
+
+    now = 2_000;
+    const h2 = makeHarness(store, undefined, () => now);
+    await h2.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
+    const restored = h2.lastViewMessage('p1');
+    expect(restored.view.status).toBe('roundOver');
+    expect(restored.lastRound).toEqual(expectedLastRound);
+    expect(restored.turnRemainingMs).toBeNull();
+
+    await h2.service.handleMessage('p0', { type: 'continue' });
+    await h2.service.handleMessage('p1', { type: 'continue' });
+    expect(h2.lastViewMessage('p0').lastRound).toBeNull();
+  });
+
+  it('restores the active turn countdown in a view after restart', async () => {
+    let now = 1_000;
+    const store = new MemoryRoomStore();
+    const h1 = makeHarness(store, undefined, () => now);
+    await h1.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h1.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h1.service.handleMessage('p0', { type: 'startGame' });
+    const p1Token = h1.service.getSnapshot()!.tokens.p1;
+
+    now = 4_000;
+    const h2 = makeHarness(store, undefined, () => now);
+    await h2.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
+    expect(h2.lastViewMessage('p1').turnRemainingMs).toBe(27_000);
   });
 });

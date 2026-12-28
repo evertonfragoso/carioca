@@ -1,6 +1,6 @@
 # Carioca - Engine Contracts
 
-**Status:** Approved (D-022), amended by D-023, D-027 and D-030 to D-034. `RULES.md` wins over this file.
+**Status:** Approved (D-022), amended by D-023, D-027, D-030 to D-034 and D-038. `RULES.md` wins over this file.
 
 ## 1. Modules and ownership
 
@@ -178,10 +178,22 @@ export interface RoomInfo {
   seats: { id: PlayerId; nickname: string; bot: BotLevel | null; connected: boolean }[];
 }
 
+export interface LastRound {
+  winnerId: PlayerId;
+  points: Record<PlayerId, number>;
+  gameWinnerIds: PlayerId[] | null;
+}
+
 export type ServerMessage =
   | { type: 'joined'; playerId: PlayerId; token: string }
   | { type: 'room'; room: RoomInfo }
-  | { type: 'view'; view: PlayerView; events: GameEvent[] }
+  | {
+      type: 'view';
+      view: PlayerView;
+      events: GameEvent[];
+      turnRemainingMs: number | null;
+      lastRound: LastRound | null;
+    }
   | { type: 'error'; code: ErrorCode | 'roomNotFound' | 'roomFull' | 'notHost' | 'staleVersion' };
 
 // HTTP (D-031): POST /rooms -> { code }, GET /rooms -> RoomList.
@@ -201,6 +213,8 @@ export interface BotStrategy {
 - Persistence: the server saves `GameState`, `RoomInfo` and the round's public events behind `load(code)` / `save(code, data)`. The engine stores nothing.
 - `token` is secret and used only to reclaim a seat.
 - The turn deadline is saved with its turn number (D-033).
+- Every `view` message carries `turnRemainingMs` and `lastRound` (D-038). `turnRemainingMs` is `null` without a turn limit, without an active timer (including non-playing states and paused turns), and otherwise `max(0, deadline - now)`.
+- `lastRound` is set when a round ends, carries `gameWinnerIds` only on `gameOver`, is cleared when the next round starts, and is persisted across reconnects and restarts.
 - Save after every accepted change (D-025). Turn timers use Durable Object alarms, not in-memory timers.
 
 ## 9. Test strategy (Vitest)

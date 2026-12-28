@@ -165,6 +165,7 @@ export class RoomService {
       events: [],
       tokens: { [playerId]: token },
       readyForNextRound: [],
+      lastRound: null,
     };
     this.persist();
     sendDirect({ type: 'joined', playerId, token }, playerId);
@@ -199,13 +200,22 @@ export class RoomService {
           seat.bot = null; // human takes back over from bot (RULES 5.6)
           this.ensureHost();
           this.persist();
+          this.maybeScheduleAlarm();
           sendDirect({ type: 'joined', playerId: existingId, token }, existingId);
           sendDirect({ type: 'room', room }, existingId);
           this.broadcastRoom(existingId);
           if (this.snapshot.game) {
-            sendDirect({ type: 'view', view: this.engine.view(this.snapshot.game, existingId), events: [] }, existingId);
+            sendDirect(
+              {
+                type: 'view',
+                view: this.engine.view(this.snapshot.game, existingId),
+                events: [],
+                turnRemainingMs: this.turnRemainingMs(),
+                lastRound: this.snapshot.lastRound ?? null,
+              },
+              existingId,
+            );
           }
-          this.maybeScheduleAlarm();
           await this.updateLobby();
           return existingId;
         }
@@ -285,7 +295,9 @@ export class RoomService {
     this.snapshot.events = [];
     this.snapshot.readyForNextRound = [];
     this.snapshot.turnDeadline = null;
+    this.snapshot.lastRound = null;
     this.persist();
+    this.maybeScheduleAlarm();
     this.broadcastViews([]);
     this.maybeRunBots();
     this.maybeScheduleAlarm();
@@ -310,7 +322,9 @@ export class RoomService {
     this.snapshot.game = this.engine.create(this.snapshot.config, playerIds);
     this.snapshot.events = [];
     this.snapshot.readyForNextRound = [];
+    this.snapshot.lastRound = null;
     this.persist();
+    this.maybeScheduleAlarm();
     this.broadcastViews([]);
     this.maybeRunBots();
     this.maybeScheduleAlarm();
@@ -378,7 +392,9 @@ export class RoomService {
     }
     this.snapshot.game = res.state;
     this.appendEvents(res.events);
+    this.recordRound(res.events);
     this.persist();
+    this.maybeScheduleAlarm();
     this.broadcastViews(res.events);
     this.maybeRunBots();
     this.maybeScheduleAlarm();
@@ -400,7 +416,9 @@ export class RoomService {
     this.snapshot.game = res.state;
     this.snapshot.turnDeadline = null;
     this.appendEvents(res.events);
+    this.recordRound(res.events);
     this.persist();
+    this.maybeScheduleAlarm();
     this.broadcastViews(res.events);
     this.maybeRunBots();
     this.maybeScheduleAlarm();
@@ -438,7 +456,9 @@ export class RoomService {
       if (!res.ok) break;
       snap.game = res.state;
       this.appendEvents(res.events);
+      this.recordRound(res.events);
       this.persist();
+      this.maybeScheduleAlarm();
       this.broadcastViews(res.events);
       guard++;
     }
@@ -448,9 +468,34 @@ export class RoomService {
     if (!this.snapshot) return;
     if (events.some((e) => e.type === 'redealt')) {
       this.snapshot.events = [];
+      this.snapshot.turnDeadline = null;
       return;
     }
     this.snapshot.events.push(...events);
+  }
+
+  private recordRound(events: readonly GameEvent[]): void {
+    if (!this.snapshot) return;
+    const roundOver = events.find(
+      (e): e is Extract<GameEvent, { type: 'roundOver' }> => e.type === 'roundOver',
+    );
+    if (!roundOver) return;
+    const gameOver = events.find(
+      (e): e is Extract<GameEvent, { type: 'gameOver' }> => e.type === 'gameOver',
+    );
+    this.snapshot.lastRound = {
+      winnerId: roundOver.winnerId,
+      points: { ...roundOver.points },
+      gameWinnerIds: gameOver ? [...gameOver.winnerIds] : null,
+    };
+  }
+
+  private turnRemainingMs(): number | null {
+    if (!this.snapshot) return null;
+    const { game, turnDeadline } = this.snapshot;
+    if (!game || game.status !== 'playing' || !game.config.turnLimitSeconds) return null;
+    if (!turnDeadline || turnDeadline.turnNumber !== game.turn.number) return null;
+    return Math.max(0, turnDeadline.atMs - this.now());
   }
 
   private maybeScheduleAlarm(): void {
@@ -508,7 +553,13 @@ export class RoomService {
   private sendViewTo(playerId: PlayerId, events: GameEvent[]): void {
     if (!this.snapshot || !this.snapshot.game) return;
     const view = this.engine.view(this.snapshot.game, playerId);
-    this.transport.send(playerId, { type: 'view', view, events });
+    this.transport.send(playerId, {
+      type: 'view',
+      view,
+      events,
+      turnRemainingMs: this.turnRemainingMs(),
+      lastRound: this.snapshot.lastRound ?? null,
+    });
   }
 
   private ensureHost(): void {

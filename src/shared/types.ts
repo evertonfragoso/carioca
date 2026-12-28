@@ -129,10 +129,22 @@ export interface RoomInfo {
   seats: { id: PlayerId; nickname: string; bot: BotLevel | null; connected: boolean }[];
 }
 
+export interface LastRound {
+  winnerId: PlayerId;
+  points: Record<PlayerId, number>;
+  gameWinnerIds: PlayerId[] | null;
+}
+
 export type ServerMessage =
   | { type: 'joined'; playerId: PlayerId; token: string }
   | { type: 'room'; room: RoomInfo }
-  | { type: 'view'; view: PlayerView; events: GameEvent[] }
+  | {
+      type: 'view';
+      view: PlayerView;
+      events: GameEvent[];
+      turnRemainingMs: number | null;
+      lastRound: LastRound | null;
+    }
   | { type: 'error'; code: ErrorCode | 'roomNotFound' | 'roomFull' | 'notHost' | 'staleVersion' };
 
 // HTTP (D-031): POST /rooms -> { code }, GET /rooms -> RoomList.

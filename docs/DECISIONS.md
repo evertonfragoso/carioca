@@ -174,8 +174,8 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 
 ### D-038 — Turn countdown and round results for the UI
 **Status:** Accepted
-**Decision:** The server sends the time left in the turn and the last round's results.
-**Consequences:** The `view` message gains `turnRemainingMs` and `lastRound`. Both must survive reconnects and restarts.
+**Decision:** The server sends the time left in the turn and the last round's results. The `view` message carries `turnRemainingMs: number | null` and `lastRound: { winnerId: PlayerId; points: Record<PlayerId, number>; gameWinnerIds: PlayerId[] | null } | null`.
+**Consequences:** `turnRemainingMs` is `null` without a turn limit, without an active timer, or when the game is not playing; otherwise it is clamped to `max(0, deadline - now)`. `lastRound` is set when a round ends, carries `gameWinnerIds` only on `gameOver`, is cleared when the next round starts, and is persisted with the room. Both must survive reconnects and restarts.
 
 ### D-039 — Card faces
 **Status:** Accepted

@@ -1,4 +1,4 @@
-import type { GameConfig, GameEvent, GameState, PlayerId, RoomInfo } from '../shared/index.js';
+import type { GameConfig, GameEvent, GameState, LastRound, PlayerId, RoomInfo } from '../shared/index.js';
 import type { SqlStorage } from './cf-types.js';
 
 export interface RoomSnapshot {
@@ -9,6 +9,7 @@ export interface RoomSnapshot {
   tokens: Record<PlayerId, string>; // secret reconnect tokens, never broadcast
   readyForNextRound?: PlayerId[]; // D-030
   turnDeadline?: { turnNumber: number; atMs: number } | null; // persisted active turn timer
+  lastRound?: LastRound | null; // D-038
 }
 
 export interface RoomStore {
