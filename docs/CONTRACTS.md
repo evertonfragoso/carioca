@@ -1,6 +1,6 @@
 # Carioca - Engine Contracts
 
-**Status:** Approved (D-022), amended by D-023, D-027 and D-030 to D-032. `RULES.md` wins over this file.
+**Status:** Approved (D-022), amended by D-023, D-027 and D-030 to D-034. `RULES.md` wins over this file.
 
 ## 1. Modules and ownership
 
@@ -200,6 +200,7 @@ export interface BotStrategy {
 - The server owns timers, pause, host migration and bot takeover.
 - Persistence: the server saves `GameState`, `RoomInfo` and the round's public events behind `load(code)` / `save(code, data)`. The engine stores nothing.
 - `token` is secret and used only to reclaim a seat.
+- The turn deadline is saved with its turn number (D-033).
 - Save after every accepted change (D-025). Turn timers use Durable Object alarms, not in-memory timers.
 
 ## 9. Test strategy (Vitest)

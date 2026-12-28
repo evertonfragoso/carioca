@@ -147,6 +147,16 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 **Decision:** Full and in-progress rooms stay listed; started rooms cannot be joined. A room with no connected human (empty, abandoned or bots only) is delisted.
 **Consequences:** Listed rooms carry `joinable`. The saved game is kept and relisted on reconnect.
 
+### D-033 — Turn timer after a disconnect pause
+**Status:** Accepted
+**Decision:** When a game resumes after pausing for a disconnected player, that player gets a full turn limit. Otherwise a turn has one deadline.
+**Consequences:** Table plays and other players' reconnects do not restart the timer.
+
+### D-034 — Finished games leave the public list
+**Status:** Accepted
+**Decision:** A public room is delisted when its game ends.
+**Consequences:** Completes D-032.
+
 ## Open decisions
 
 - **O-010 Operations:** domain, monitoring and release process.

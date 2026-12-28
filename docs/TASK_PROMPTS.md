@@ -209,3 +209,20 @@ creates a room, adds bots, plays past round 1, reconnects with a token, and surv
 Keep that script in the repo and report its output. Update `HANDOFF.md`.
 
 Never commit or push. Stop and report any missing rule or contract.
+
+## Prompt 17 — Server review fixes
+
+Read the documents listed in `AGENT_GUIDELINES.md` section 1.
+
+Scope: `src/server/`, `tests/src/server/`.
+
+- Fix findings 1 to 6 of the Prompt 16 review in `HANDOFF.md`, tests first.
+- Add `tests/src/server/room-do.test.ts` with fake sockets, alarm and a delayed lobby.
+- Apply D-033 and D-034.
+- Let `verify-wrangler.mjs` print the `wrangler dev` logs when an environment variable is set.
+- No new dependencies. Do not deploy.
+
+Done when tests and type check pass, each finding has a test that failed before its fix,
+and `verify-wrangler.mjs` passes. Report its output. Update `HANDOFF.md`, keeping anything still open.
+
+Never commit or push. Stop and report any missing rule or contract.
