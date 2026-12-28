@@ -157,9 +157,50 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 **Decision:** A public room is delisted when its game ends.
 **Consequences:** Completes D-032.
 
+### D-035 — Screen priority
+**Status:** Accepted
+**Decision:** Design for phones first; desktop is also supported.
+**Consequences:** Layouts and touch targets are checked on phone sizes first.
+
+### D-036 — Playing cards
+**Status:** Accepted
+**Decision:** Cards are selected to lay down combinations, and dragged onto combinations already on the table.
+**Consequences:** Dragging must work with touch and mouse.
+
+### D-037 — Visual style
+**Status:** Accepted
+**Decision:** Classic card table with green felt.
+**Consequences:** UI work follows this style.
+
+### D-038 — Turn countdown and round results for the UI
+**Status:** Accepted
+**Decision:** The server sends the time left in the turn and the last round's results.
+**Consequences:** The `view` message gains `turnRemainingMs` and `lastRound`. Both must survive reconnects and restarts.
+
+### D-039 — Card faces
+**Status:** Accepted
+**Decision:** Cards are drawn in code with CSS/SVG.
+**Consequences:** No image deck.
+
+### D-040 — Arranging the hand
+**Status:** Accepted
+**Decision:** Players drag cards to reorder their hand and also have sort buttons.
+**Consequences:** Hand order is client-side only.
+
+### D-041 — Discarding
+**Status:** Accepted
+**Decision:** A player can drag a card to the discard pile, or select it and press a button.
+**Consequences:** Both paths send the same `discard` action.
+
+### D-042 — Joker swap
+**Status:** Accepted
+**Decision:** A player drags the real card onto the joker on the table.
+**Consequences:** The drop sends `replaceJoker`.
+
 ## Open decisions
 
 - **O-010 Operations:** domain, monitoring and release process.
+- **O-012 Turn timer reset:** a player can get a fresh turn limit by disconnecting and reconnecting on their turn (D-033). Postponed by owner; to be revisited.
 
 ## Decision record format
 

@@ -47,3 +47,8 @@ Completed
 - Cloudflare production hibernation wake-up path and bot CPU time against Worker limits were not exercised locally.
 - The live script does not run a full game to `gameOver`; D-034 is covered by unit tests.
 - Live verification covers real WebSockets, round transition, restart, and token reconnect only.
+- O-012: turn timer can be reset by reconnecting. Postponed by owner.
+- In a sandbox run, `verify-wrangler.mjs` printed PASS but had not exited after 150 s.
+
+## Recommended next task
+Prompts 18 (server) and 19 (frontend shell) in parallel. Prompt 20 (game table) follows.

@@ -226,3 +226,57 @@ Done when tests and type check pass, each finding has a test that failed before 
 and `verify-wrangler.mjs` passes. Report its output. Update `HANDOFF.md`, keeping anything still open.
 
 Never commit or push. Stop and report any missing rule or contract.
+
+## Prompt 18 — Countdown and round results (server)
+
+Read the documents listed in `AGENT_GUIDELINES.md` section 1.
+
+Scope: `src/shared/types.ts`, `src/server/`, `tests/src/server/`.
+
+- Add `turnRemainingMs` and `lastRound` to the `view` message, as in `CONTRACTS.md` section 8 (D-038). Tests first.
+- Every `view` message carries them, including after a reconnect or restart.
+- No new dependencies. Do not deploy.
+
+Done when tests, type check and `verify-wrangler.mjs` pass. Write the handoff to `docs/HANDOFF_SERVER.md`.
+
+## Prompt 19 — Frontend shell (parallel with Prompt 18)
+
+Read the documents listed in `AGENT_GUIDELINES.md` section 1.
+
+Scope: `src/client/`, `tests/src/client/`, `tests/e2e/`, build configuration, `package.json`, `tsconfig.json`.
+
+- React + Vite app. Screens: home (nickname, create room, join by code, public room list) and waiting room
+  (seats, add bot with level, start game). Handle connection errors and reconnect with the saved token.
+- Phones first (D-035), green felt style (D-037).
+- All player-facing text in `src/client/i18n/es-CL.ts`, in Chilean Spanish.
+- In development, Vite proxies `/rooms` (HTTP and WebSocket) to `wrangler dev`.
+- Allowed new dependencies: `react`, `react-dom`, their `@types`, `vite`, `@vitejs/plugin-react`, `@playwright/test`.
+  Ask before adding others.
+- Out of scope: the game table, production hosting, deployment.
+
+Done when type check and tests pass, and a Playwright test creates a room, adds a bot and starts a game
+against `wrangler dev` on a phone viewport. Write the handoff to `docs/HANDOFF_CLIENT.md`.
+
+For Prompts 18 and 19: never commit or push. Stop and report any missing rule or contract.
+
+## Prompt 20 — Game table (after Prompts 18 and 19)
+
+Read the documents listed in `AGENT_GUIDELINES.md` section 1, and `HANDOFF_CLIENT.md`.
+
+Scope: `src/client/`, `tests/src/client/`, `tests/e2e/`.
+
+- Table: hand, draw and discard piles, table combinations, players with card counts and scores,
+  current round objective, turn indicator and countdown (D-038).
+- Draw by tapping a pile. Discard by dragging to the discard pile or select and button (D-041).
+- Select cards to go down or lay new combinations; drag cards onto table combinations (D-036).
+- Drag the real card onto a joker to swap it (D-042). If both ends are free, ask the player which end.
+- Reorder the hand by dragging, plus sort buttons (D-040).
+- Round results with a button that sends `continue`, then the final results with the winners.
+- Drawn cards (D-039). Phones first (D-035). Dragging uses pointer events so it works with touch.
+- All text in `es-CL.ts`, including error codes. The server decides legality; show its errors.
+- No new dependencies. Do not deploy.
+
+Done when type check and tests pass, and a Playwright test on a phone viewport plays against a bot
+from the deal to the next round. Write the handoff to `docs/HANDOFF_CLIENT.md`.
+
+Never commit or push. Stop and report any missing rule or contract.
