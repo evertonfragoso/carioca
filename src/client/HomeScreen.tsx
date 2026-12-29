@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { RoomList } from '../shared/types.js';
+import type { GameConfig, Preset, RoomList } from '../shared/types.js';
 import { listPublicRooms } from './api.js';
 import { esCL } from './i18n/es-CL.js';
 
@@ -7,16 +7,35 @@ interface HomeScreenProps {
   nickname: string;
   onNicknameChange: (nickname: string) => void;
   busy: boolean;
-  onCreateRoom: (isPublic: boolean) => void;
+  onCreateRoom: (isPublic: boolean, config: GameConfig) => void;
   onJoinRoom: (code: string) => void;
 }
 
 export function HomeScreen({ nickname, onNicknameChange, busy, onCreateRoom, onJoinRoom }: HomeScreenProps) {
   const [isPublic, setIsPublic] = useState(false);
+  const [preset, setPreset] = useState<Preset>('fast');
+  const [wrap, setWrap] = useState(false);
+  const [turnLimitOn, setTurnLimitOn] = useState(false);
+  const [turnLimitSeconds, setTurnLimitSeconds] = useState('60');
+  const [configError, setConfigError] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [rooms, setRooms] = useState<RoomList['rooms'] | null>(null);
   const [roomsLoading, setRoomsLoading] = useState(false);
   const [roomsError, setRoomsError] = useState<string | null>(null);
+
+  function handleCreate(): void {
+    let limit: number | null = null;
+    if (turnLimitOn) {
+      const parsed = Number(turnLimitSeconds);
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        setConfigError(esCL.validation.turnLimitSeconds);
+        return;
+      }
+      limit = parsed;
+    }
+    setConfigError(null);
+    onCreateRoom(isPublic, { preset, wrap, turnLimitSeconds: limit });
+  }
 
   async function refreshRooms(): Promise<void> {
     setRoomsLoading(true);
@@ -53,17 +72,60 @@ export function HomeScreen({ nickname, onNicknameChange, busy, onCreateRoom, onJ
 
       <section className="panel">
         <h2>{esCL.home.createTitle}</h2>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={isPublic}
-            onChange={(event) => setIsPublic(event.target.checked)}
-          />
-          <span>{esCL.home.publicRoom}</span>
-        </label>
-        <button type="button" className="primary" disabled={busy} onClick={() => onCreateRoom(isPublic)}>
-          {esCL.actions.createRoom}
-        </button>
+        <div className="stack">
+          <label htmlFor="room-preset">{esCL.home.presetLabel}</label>
+          <select
+            id="room-preset"
+            value={preset}
+            onChange={(event) => setPreset(event.target.value as Preset)}
+          >
+            <option value="fast">{esCL.presets.fast}</option>
+            <option value="normal">{esCL.presets.normal}</option>
+            <option value="long">{esCL.presets.long}</option>
+          </select>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={isPublic}
+              onChange={(event) => setIsPublic(event.target.checked)}
+            />
+            <span>{esCL.home.publicRoom}</span>
+          </label>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={wrap}
+              onChange={(event) => setWrap(event.target.checked)}
+            />
+            <span>{esCL.home.wrapOption}</span>
+          </label>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={turnLimitOn}
+              onChange={(event) => setTurnLimitOn(event.target.checked)}
+            />
+            <span>{esCL.home.turnLimitOption}</span>
+          </label>
+          {turnLimitOn && (
+            <>
+              <label htmlFor="turn-limit-seconds">{esCL.home.turnLimitSecondsLabel}</label>
+              <input
+                id="turn-limit-seconds"
+                type="number"
+                min={1}
+                step={1}
+                inputMode="numeric"
+                value={turnLimitSeconds}
+                onChange={(event) => setTurnLimitSeconds(event.target.value)}
+              />
+            </>
+          )}
+          {configError && <p role="alert">{configError}</p>}
+          <button type="button" className="primary" disabled={busy} onClick={handleCreate}>
+            {esCL.actions.createRoom}
+          </button>
+        </div>
       </section>
 
       <section className="panel">

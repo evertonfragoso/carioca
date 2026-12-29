@@ -1,9 +1,18 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type {
+  Card,
+  ClientMessage,
+  Combination,
+  PlayerView,
+  Rank,
+  RoomInfo,
+  Suit,
+} from '../../src/shared/types.js';
 
 let apiProcess: ChildProcess | null = null;
 let webProcess: ChildProcess | null = null;
@@ -92,7 +101,7 @@ test.beforeAll(async () => {
 
   webProcess = spawn(
     'npx',
-    ['vite', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'],
+    ['vite', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort', '--bypass-lock'],
     {
       env: { ...process.env, CARIOCA_SERVER_URL: `http://127.0.0.1:${apiPort}` },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -109,6 +118,96 @@ test.afterAll(async () => {
   await stopProcess(apiProcess);
   if (persistDir) rmSync(persistDir, { recursive: true, force: true });
 });
+
+function card(id: string, rank: Rank, suit: Suit): Card {
+  return { id, joker: false, rank, suit };
+}
+
+function joker(id: string): Card {
+  return { id, joker: true };
+}
+
+function mockRoom(p1Connected = true): RoomInfo {
+  return {
+    code: 'TEST01',
+    isPublic: false,
+    hostId: 'p0',
+    seats: [
+      { id: 'p0', nickname: 'Ana', bot: null, connected: true },
+      { id: 'p1', nickname: 'Beto', bot: null, connected: p1Connected },
+    ],
+  };
+}
+
+function mockView(hand: Card[], table: Combination[]): PlayerView {
+  return {
+    you: 'p0',
+    hand,
+    players: [
+      { id: 'p0', handCount: hand.length, wentDown: true, score: 0 },
+      { id: 'p1', handCount: 12, wentDown: false, score: 0 },
+    ],
+    status: 'playing',
+    config: { preset: 'fast', wrap: false, turnLimitSeconds: null },
+    roundIndex: 5,
+    turn: { playerId: 'p0', number: 3, phase: 'play', takenCardId: null },
+    discardTop: card('d2', 2, 'clubs'),
+    drawCount: 50,
+    table,
+    version: 1,
+  };
+}
+
+async function openMockGame(
+  page: Page,
+  room: RoomInfo,
+  view: PlayerView,
+): Promise<ClientMessage[]> {
+  const received: ClientMessage[] = [];
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'carioca.session',
+      JSON.stringify({ code: 'TEST01', nickname: 'Ana', token: 'tok', playerId: 'p0' }),
+    );
+  });
+  await page.routeWebSocket(/\/rooms\/TEST01\/ws$/, (ws) => {
+    ws.onMessage((message) => {
+      const parsed = JSON.parse(String(message)) as ClientMessage;
+      received.push(parsed);
+      if (parsed.type === 'joinRoom') {
+        ws.send(JSON.stringify({ type: 'joined', playerId: 'p0', token: 'tok' }));
+        ws.send(JSON.stringify({ type: 'room', room }));
+        ws.send(
+          JSON.stringify({
+            type: 'view',
+            view,
+            events: [],
+            turnRemainingMs: null,
+            lastRound: null,
+          }),
+        );
+      }
+    });
+  });
+  await page.goto(webUrl);
+  await expect(page.getByRole('heading', { name: 'Mesa de juego' })).toBeVisible();
+  return received;
+}
+
+async function dragWithPointer(page: Page, source: Locator, target: Locator): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  await source.scrollIntoViewIfNeeded();
+  const sourceBox = await source.boundingBox();
+  const targetBox = await target.boundingBox();
+  expect(sourceBox).not.toBeNull();
+  expect(targetBox).not.toBeNull();
+  await page.mouse.move(sourceBox!.x + sourceBox!.width / 2, sourceBox!.y + sourceBox!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(targetBox!.x + targetBox!.width / 2, targetBox!.y + targetBox!.height / 2, {
+    steps: 8,
+  });
+  await page.mouse.up();
+}
 
 test('creates a room, adds a bot, starts a game and reconnects with the saved token', async ({ page }) => {
   await page.goto(webUrl);
@@ -174,9 +273,12 @@ test('plays a round against a bot from the deal to the next round on a phone vie
         .poll(
           async () =>
             (await resultsHeading.isVisible()) ||
-            (await discardButton
-              .evaluate((element) => (element as HTMLButtonElement).disabled)
-              .catch(() => false)),
+            (await page.evaluate(() => {
+              const button = [...document.querySelectorAll('button')].find(
+                (item) => item.textContent?.trim() === 'Botar',
+              ) as HTMLButtonElement | undefined;
+              return !button || button.disabled;
+            })),
         )
         .toBe(true);
       continue;
@@ -243,6 +345,168 @@ test('reorders the hand and discards by dragging with pointer events', async ({ 
   });
   await page.mouse.up();
   await expect(page.locator('[data-hand-card]')).toHaveCount(12, { timeout: 10_000 });
+});
+
+test('creates a non-default room with a turn countdown', async ({ page }) => {
+  await page.goto(webUrl);
+  await page.getByLabel('Apodo').fill('Ana');
+  await page.getByLabel('Tipo de partida').selectOption('long');
+  await page.getByLabel('Permitir vueltas (K-A-2)').check();
+  await page.getByLabel('Límite de tiempo por turno').check();
+  await page.getByLabel('Segundos por turno').fill('0');
+  await page.getByRole('button', { name: 'Crear sala' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Ingresa un límite mayor que 0 segundos.');
+  await page.getByLabel('Segundos por turno').fill('30');
+  await page.getByRole('button', { name: 'Crear sala' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Sala de espera' })).toBeVisible();
+  await page.getByRole('button', { name: 'Agregar bot' }).click();
+  await expect(page.getByText('Bot (Fácil)', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Iniciar partida' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Mesa de juego' })).toBeVisible();
+  await expect(page.locator('.countdown')).toHaveText(/^([1-9]|[12]\d|30) s$/);
+});
+
+test('drags a card from the hand onto a table combination', async ({ page }) => {
+  const combo: Combination = {
+    id: 'c1',
+    kind: 'set',
+    rank: 5,
+    cards: [card('h5', 5, 'hearts'), card('d5', 5, 'diamonds'), card('c5', 5, 'clubs')],
+  };
+  const received = await openMockGame(
+    page,
+    mockRoom(),
+    mockView([card('s5', 5, 'spades'), card('h2', 2, 'hearts')], [combo]),
+  );
+
+  await dragWithPointer(
+    page,
+    page.locator('[data-hand-card="s5"]'),
+    page.locator('[data-drop="combo"][data-combo-id="c1"]'),
+  );
+
+  await expect.poll(() => received.some((message) => message.type === 'action')).toBe(true);
+  expect(received.find((message) => message.type === 'action')).toEqual({
+    type: 'action',
+    version: 1,
+    action: { type: 'addCards', comboId: 'c1', cardIds: ['s5'], end: 'high' },
+  });
+});
+
+test('swaps a joker in a table straight by dragging a real card onto it', async ({ page }) => {
+  const combo: Combination = {
+    id: 'c1',
+    kind: 'straight',
+    suit: 'hearts',
+    start: 5,
+    cards: [card('h5', 5, 'hearts'), card('h6', 6, 'hearts'), joker('j1'), card('h8', 8, 'hearts')],
+  };
+  const received = await openMockGame(
+    page,
+    mockRoom(),
+    mockView([card('h7', 7, 'hearts'), card('h2', 2, 'hearts')], [combo]),
+  );
+
+  await dragWithPointer(
+    page,
+    page.locator('[data-hand-card="h7"]'),
+    page.locator('[data-drop="joker"]'),
+  );
+
+  const prompt = page.getByRole('dialog', { name: '¿En qué extremo quieres poner el comodín?' });
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole('button', { name: 'Extremo derecho' }).click();
+
+  await expect.poll(() => received.some((message) => message.type === 'action')).toBe(true);
+  expect(received.find((message) => message.type === 'action')).toEqual({
+    type: 'action',
+    version: 1,
+    action: { type: 'replaceJoker', comboId: 'c1', cardId: 'h7', end: 'high' },
+  });
+});
+
+test('lets the host choose the replacement bot level', async ({ page }) => {
+  const received = await openMockGame(
+    page,
+    mockRoom(false),
+    mockView([card('h7', 7, 'hearts')], []),
+  );
+
+  await page.getByLabel('Nivel del bot').selectOption('hard');
+  await page.getByRole('button', { name: 'Reemplazar con bot' }).click();
+
+  await expect.poll(() => received.some((message) => message.type === 'addBot')).toBe(true);
+  expect(received.find((message) => message.type === 'addBot')).toEqual({
+    type: 'addBot',
+    level: 'hard',
+    replaces: 'p1',
+  });
+});
+
+test('plays keyboard-only selection and discard', async ({ page }) => {
+  const received = await openMockGame(
+    page,
+    mockRoom(),
+    mockView([card('h7', 7, 'hearts'), card('h2', 2, 'hearts')], []),
+  );
+
+  let focusedCard = '';
+  for (let i = 0; i < 20 && !focusedCard; i++) {
+    await page.keyboard.press('Tab');
+    focusedCard = await page.evaluate(
+      () => document.activeElement?.getAttribute('data-hand-card') ?? '',
+    );
+  }
+  expect(focusedCard).not.toBe('');
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`[data-hand-card="${focusedCard}"]`)).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  let focusedDiscard = false;
+  for (let i = 0; i < 10 && !focusedDiscard; i++) {
+    await page.keyboard.press('Tab');
+    focusedDiscard = await page.evaluate(
+      () => (document.activeElement?.textContent ?? '').trim() === 'Botar',
+    );
+  }
+  expect(focusedDiscard).toBe(true);
+  await page.keyboard.press('Enter');
+
+  await expect.poll(() => received.some((message) => message.type === 'action')).toBe(true);
+  expect(received.find((message) => message.type === 'action')).toEqual({
+    type: 'action',
+    version: 1,
+    action: { type: 'discard', cardId: focusedCard },
+  });
+});
+
+test('fits a narrow phone viewport and supports touch taps', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(webUrl);
+  await expect(page.getByRole('heading', { name: 'Salas públicas' })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
+
+  await openMockGame(
+    page,
+    mockRoom(),
+    mockView([card('h7', 7, 'hearts'), card('h2', 2, 'hearts')], []),
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
+
+  const handCard = page.locator('[data-hand-card="h7"]');
+  await handCard.scrollIntoViewIfNeeded();
+  const box = await handCard.boundingBox();
+  expect(box).not.toBeNull();
+  await page.touchscreen.tap(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await expect(handCard).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('clears a saved session when the room no longer exists', async ({ page }) => {

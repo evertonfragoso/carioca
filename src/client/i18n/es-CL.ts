@@ -1,4 +1,4 @@
-import type { BotLevel, Card, Objective, Rank, ServerMessage, Suit } from '../../shared/types.js';
+import type { BotLevel, Card, Objective, Preset, Rank, ServerMessage, Suit } from '../../shared/types.js';
 
 type ServerErrorCode = Extract<ServerMessage, { type: 'error' }>['code'];
 
@@ -7,6 +7,12 @@ const botLevels = {
   medium: 'Medio',
   hard: 'Difícil',
 } satisfies Record<BotLevel, string>;
+
+const presets = {
+  fast: 'Rápida',
+  normal: 'Normal',
+  long: 'Larga',
+} satisfies Record<Preset, string>;
 
 const ranks = {
   1: 'As',
@@ -101,7 +107,11 @@ export const esCL = {
     nicknameLabel: 'Apodo',
     nicknamePlaceholder: 'Tu apodo',
     createTitle: 'Crear sala',
+    presetLabel: 'Tipo de partida',
     publicRoom: 'Sala pública',
+    wrapOption: 'Permitir vueltas (K-A-2)',
+    turnLimitOption: 'Límite de tiempo por turno',
+    turnLimitSecondsLabel: 'Segundos por turno',
     joinTitle: 'Unirse con código',
     codeLabel: 'Código de sala',
     codePlaceholder: 'ABC123',
@@ -126,6 +136,7 @@ export const esCL = {
     waitingHost: 'Esperando que el anfitrión inicie la partida.',
   },
   botLevels,
+  presets,
   cards: {
     ranks,
     rankShort,
@@ -188,6 +199,7 @@ export const esCL = {
   validation: {
     nicknameRequired: 'Ingresa un apodo.',
     codeRequired: 'Ingresa un código de sala.',
+    turnLimitSeconds: 'Ingresa un límite mayor que 0 segundos.',
   },
   errors: {
     notYourTurn: 'No es tu turno.',

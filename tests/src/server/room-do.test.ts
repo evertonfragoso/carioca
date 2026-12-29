@@ -9,6 +9,7 @@ import type {
 } from '../../../src/server/cf-types.js';
 import { RoomDO } from '../../../src/server/room-do.js';
 import { SqlRoomStore } from '../../../src/server/storage.js';
+import { MAX_CLIENT_MESSAGE_BYTES } from '../../../src/server/validation.js';
 
 class MemorySqlStorage implements SqlStorage {
   private readonly rooms = new Map<string, string>();
@@ -373,6 +374,89 @@ describe('RoomDO sockets and concurrent messages', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('rejects malformed JSON shapes, unknown fields, and bad tokens at the socket boundary', async () => {
+    const { room, store } = makeRoom();
+    await createRoom(room);
+    const ws = await connect(room);
+    const before = ws.messages().length;
+    const invalidPayloads = [
+      '{',
+      'null',
+      '[]',
+      '{}',
+      JSON.stringify({ type: 'unknown' }),
+      JSON.stringify({ type: 'joinRoom', code: 123, nickname: 'Eve' }),
+      JSON.stringify({ type: 'joinRoom', code: 'ROOM1', nickname: 'Eve', extra: true }),
+      JSON.stringify({ type: 'joinRoom', code: 'ROOM1', nickname: 'Eve', token: 123 }),
+      JSON.stringify({
+        type: 'joinRoom',
+        code: 'ROOM1',
+        nickname: 'Eve',
+        token: 'x'.repeat(129),
+      }),
+      JSON.stringify({ type: 'startGame', extra: true }),
+    ];
+
+    for (const raw of invalidPayloads) await room.webSocketMessage(ws, raw);
+
+    const errors = ws.messages().slice(before);
+    expect(errors).toHaveLength(invalidPayloads.length);
+    expect(errors.every((m) => m.type === 'error' && m.code === 'invalidAction')).toBe(true);
+    expect(store.load('ROOM1')!.room.seats).toHaveLength(1);
+  });
+
+  it('rejects malformed actions before they reach the engine', async () => {
+    const { room, store } = makeRoom();
+    const ws = await createRoom(room);
+    const before = ws.messages().length;
+    const malformedActions = [
+      { type: 'action', action: null, version: 0 },
+      { type: 'action', action: { type: 'draw', source: 'deck' }, version: 0 },
+      { type: 'action', action: { type: 'draw', source: 'pile', extra: true }, version: 0 },
+      { type: 'action', action: { type: 'discard', cardId: 123 }, version: 0 },
+      { type: 'action', action: { type: 'meld', combo: { kind: 'set', cardIds: 'bad' } }, version: 0 },
+      {
+        type: 'action',
+        action: {
+          type: 'goDown',
+          combos: Array.from({ length: 5 }, () => ({ kind: 'set', cardIds: [] })),
+        },
+        version: 0,
+      },
+      { type: 'action', action: { type: 'draw', source: 'pile' }, version: '0' },
+    ];
+
+    for (const payload of malformedActions) {
+      await room.webSocketMessage(ws, JSON.stringify(payload));
+    }
+
+    const errors = ws.messages().slice(before);
+    expect(errors).toHaveLength(malformedActions.length);
+    expect(errors.every((m) => m.type === 'error' && m.code === 'invalidAction')).toBe(true);
+    expect(store.load('ROOM1')!.game).toBeNull();
+  });
+
+  it('rejects oversized text and binary messages without changing state', async () => {
+    const { room, store } = makeRoom();
+    await createRoom(room);
+    const ws = await connect(room);
+    const before = ws.messages().length;
+    const oversized = JSON.stringify({
+      type: 'joinRoom',
+      code: 'ROOM1',
+      nickname: 'E'.repeat(MAX_CLIENT_MESSAGE_BYTES),
+    });
+
+    await room.webSocketMessage(ws, oversized);
+    const bytes = new TextEncoder().encode(oversized);
+    await room.webSocketMessage(ws, bytes.buffer as ArrayBuffer);
+
+    const errors = ws.messages().slice(before);
+    expect(errors).toHaveLength(2);
+    expect(errors.every((m) => m.type === 'error' && m.code === 'invalidAction')).toBe(true);
+    expect(store.load('ROOM1')!.room.seats).toHaveLength(1);
   });
 
   it('gives a full turn limit after an active-player disconnect pause (D-033)', async () => {

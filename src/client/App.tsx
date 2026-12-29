@@ -23,7 +23,6 @@ interface PendingJoin {
   hasToken: boolean;
 }
 
-const DEFAULT_CONFIG: GameConfig = { preset: 'fast', wrap: false, turnLimitSeconds: null };
 const MAX_RECONNECT_ATTEMPTS = 3;
 const RECONNECT_DELAY_MS = 1500;
 
@@ -247,7 +246,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleCreateRoom(isPublic: boolean): Promise<void> {
+  async function handleCreateRoom(isPublic: boolean, config: GameConfig): Promise<void> {
     const clean = nickname.trim();
     if (!clean) {
       setError(esCL.validation.nicknameRequired);
@@ -257,7 +256,7 @@ export function App() {
     setStatus('connecting');
     try {
       const code = await createRoomCode();
-      connect(code, clean, { type: 'createRoom', nickname: clean, isPublic, config: DEFAULT_CONFIG }, false);
+      connect(code, clean, { type: 'createRoom', nickname: clean, isPublic, config }, false);
     } catch {
       setStatus('idle');
       setError(esCL.errors.connection);
@@ -309,9 +308,9 @@ export function App() {
     sendMessage({ type: 'continue' });
   }
 
-  function handleReplaceWithBot(playerId: string): void {
+  function handleReplaceWithBot(playerId: string, level: BotLevel): void {
     setError(null);
-    sendMessage({ type: 'addBot', level: 'medium', replaces: playerId });
+    sendMessage({ type: 'addBot', level, replaces: playerId });
   }
 
   function retryConnection(): void {

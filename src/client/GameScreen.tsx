@@ -7,6 +7,7 @@ import {
 } from 'react';
 import type {
   Action,
+  BotLevel,
   Card,
   CardId,
   Combination,
@@ -36,7 +37,7 @@ interface GameScreenProps {
   connected: boolean;
   onAction: (action: Action) => void;
   onContinue: () => void;
-  onReplaceWithBot: (playerId: string) => void;
+  onReplaceWithBot: (playerId: string, level: BotLevel) => void;
 }
 
 type PendingEnd =
@@ -72,6 +73,7 @@ export function GameScreen({
   const [continueSent, setContinueSent] = useState(false);
   const [dragGhost, setDragGhost] = useState<{ card: Card; x: number; y: number } | null>(null);
   const [remainingMs, setRemainingMs] = useState<number | null>(turnRemainingMs);
+  const [replaceBotLevels, setReplaceBotLevels] = useState<Record<string, BotLevel>>({});
   const dragRef = useRef<DragStart | null>(null);
   const suppressClickRef = useRef(false);
 
@@ -551,13 +553,32 @@ export function GameScreen({
                 <span>{esCL.game.score(player.score)}</span>
                 {player.wentDown && <span className="tag">{esCL.game.downTag}</span>}
                 {canReplacePlayer(player.id) && (
-                  <button
-                    type="button"
-                    className="secondary replace-bot"
-                    onClick={() => onReplaceWithBot(player.id)}
-                  >
-                    {esCL.actions.replaceWithBot}
-                  </button>
+                  <>
+                    <select
+                      className="replace-bot-level"
+                      aria-label={esCL.waiting.botLevelLabel}
+                      value={replaceBotLevels[player.id] ?? 'medium'}
+                      onChange={(event) =>
+                        setReplaceBotLevels((previous) => ({
+                          ...previous,
+                          [player.id]: event.target.value as BotLevel,
+                        }))
+                      }
+                    >
+                      <option value="easy">{esCL.botLevels.easy}</option>
+                      <option value="medium">{esCL.botLevels.medium}</option>
+                      <option value="hard">{esCL.botLevels.hard}</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="secondary replace-bot"
+                      onClick={() =>
+                        onReplaceWithBot(player.id, replaceBotLevels[player.id] ?? 'medium')
+                      }
+                    >
+                      {esCL.actions.replaceWithBot}
+                    </button>
+                  </>
                 )}
               </span>
             </li>

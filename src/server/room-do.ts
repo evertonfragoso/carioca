@@ -3,6 +3,7 @@ import type { BotLevel, BotStrategy, ClientMessage, PlayerId, ServerMessage } fr
 import type { DurableObjectState, Env, ServerWebSocket } from './cf-types.js';
 import { RoomService } from './room-core.js';
 import { SqlRoomStore } from './storage.js';
+import { MAX_CLIENT_MESSAGE_BYTES, parseClientMessage } from './validation.js';
 
 // Structural WebSocketPair global available in Cloudflare Workers runtime.
 declare const WebSocketPair: {
@@ -127,8 +128,16 @@ export class RoomDO {
     };
 
     try {
+      if (typeof message !== 'string' && message.byteLength > MAX_CLIENT_MESSAGE_BYTES) {
+        reply({ type: 'error', code: 'invalidAction' });
+        return;
+      }
       const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
-      const msg = JSON.parse(raw) as ClientMessage;
+      const msg = parseClientMessage(raw);
+      if (!msg) {
+        reply({ type: 'error', code: 'invalidAction' });
+        return;
+      }
       const previousId = att?.playerId ?? null;
       const nextId = await service.handleMessage(previousId, msg, reply);
       if (nextId !== previousId) {

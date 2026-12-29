@@ -11,6 +11,7 @@ import type {
   ServerMessage,
 } from '../shared/index.js';
 import type { RoomSnapshot, RoomStore } from './storage.js';
+import { isClientMessage } from './validation.js';
 
 export type ServerErrorCode = Extract<ServerMessage, { type: 'error' }>['code'];
 
@@ -79,7 +80,7 @@ export class RoomService {
       else if (to) this.transport.send(to, message);
     };
 
-    if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') {
+    if (!isClientMessage(msg)) {
       sendDirect({ type: 'error', code: 'invalidAction' });
       return connectionPlayerId;
     }

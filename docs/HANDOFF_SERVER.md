@@ -49,3 +49,13 @@ Prompt 20 (game table) after Prompt 19 (frontend shell). Clients can rely on the
 - Branch: master
 - Base commit: 9683d85
 - Working tree: modified files listed above; no commit or push.
+
+## Review follow-up (2026-12-30)
+- Added `src/server/validation.ts` with a 4096-byte client-message limit, complete runtime validation of top-level messages, nested config/actions/combos, bounded ids/tokens/arrays, and exact known fields.
+- `RoomDO.webSocketMessage` rejects oversized text/binary messages before decode/parse and rejects malformed JSON or invalid shapes before `RoomService`; `RoomService.handleMessage` also validates its input shape as defense in depth.
+- `LobbyDO` POST now limits body size to 512 bytes, rejects malformed JSON/unknown fields/bad code/players outside 0..4/non-boolean flags, and does not mutate state on rejection.
+- Added adversarial `RoomDO` tests for malformed JSON shapes, unknown fields, bad token type/length, malformed nested actions, and oversized text/binary messages.
+- Added `tests/src/server/lobby-do.test.ts` for LobbyDO POST validation and Worker route isolation from public callers.
+- Type check passes; `npm test` passes (7 files, 106 tests); `npm run build` passes; `npm run test:e2e` passes (10 Playwright tests).
+- Not verified: production Durable Object hibernation, operational rate limiting, and cross-browser matrix (only Chromium installed).
+- The `localStorage` bearer-token risk is unchanged; moving to HttpOnly cookies or deployment CSP/security headers needs owner approval.
