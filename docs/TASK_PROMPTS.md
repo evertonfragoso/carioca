@@ -280,3 +280,20 @@ Done when type check and tests pass, and a Playwright test on a phone viewport p
 from the deal to the next round. Write the handoff to `docs/HANDOFF_CLIENT.md`.
 
 Never commit or push. Stop and report any missing rule or contract.
+
+## Prompt 21 — Host options
+
+Read the documents listed in `AGENT_GUIDELINES.md` section 1, and `HANDOFF_CLIENT.md`.
+
+Scope: `src/client/`, `tests/src/client/`, `tests/e2e/`.
+
+- Before creating a room, the host chooses preset (`fast`, `normal`, `long`), wrap (default off)
+  and turn limit (default off; a number of seconds when on).
+- When replacing a disconnected player, the host chooses the bot level.
+- Add browser tests for: a non-default room with a countdown, dragging a card onto a table
+  combination, and a joker swap.
+- All text in `es-CL.ts`. No new dependencies. No contract changes. Do not deploy.
+
+Done when type check, unit tests and browser tests pass. Update `HANDOFF_CLIENT.md`.
+
+Never commit or push. Stop and report any missing rule or contract.

@@ -50,5 +50,11 @@ Completed
 - O-012: turn timer can be reset by reconnecting. Postponed by owner.
 - In a sandbox run, `verify-wrangler.mjs` printed PASS but had not exited after 150 s.
 
+## Open after Prompts 18-20 (at 4c8e2e7)
+Type check, build and 100 unit tests pass. Browser tests were not rerun in this check.
+- The host cannot choose preset, wrap or turn limit; the client always sends `fast`, off, none (RULES 5.1).
+- A replacement bot is always `medium`; the host must be able to pick the level (RULES 5.6).
+- No browser test covers dragging onto table combinations or a joker swap.
+
 ## Recommended next task
-Prompts 18 (server) and 19 (frontend shell) in parallel. Prompt 20 (game table) follows.
+Prompt 21, then Prompt 9 (QA and security review).
