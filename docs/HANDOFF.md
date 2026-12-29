@@ -50,11 +50,16 @@ Completed
 - O-012: turn timer can be reset by reconnecting. Postponed by owner.
 - In a sandbox run, `verify-wrangler.mjs` printed PASS but had not exited after 150 s.
 
-## Open after Prompts 18-20 (at 4c8e2e7)
-Type check, build and 100 unit tests pass. Browser tests were not rerun in this check.
-- The host cannot choose preset, wrap or turn limit; the client always sends `fast`, off, none (RULES 5.1).
-- A replacement bot is always `medium`; the host must be able to pick the level (RULES 5.6).
-- No browser test covers dragging onto table combinations or a joker swap.
+## Release blockers (at fd4311c)
+Prompts 21 and 9 and the review fixes are done; type check, 106 unit tests and build pass.
+The owner played a full fast game on phone and PC.
+- `wrangler.toml` has no static assets, so a deploy would publish the server without the web client.
+
+## Still open
+- Security headers are not configured; the reconnect token is in `localStorage`.
+- No rate limit on room creation.
+- Production Durable Object hibernation and CPU limits are untested.
+- O-012: turn timer reset.
 
 ## Recommended next task
-Prompt 21, then Prompt 9 (QA and security review).
+Prompt 22 (deployment). Then the owner's one-time setup and first release.

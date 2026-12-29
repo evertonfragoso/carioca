@@ -202,9 +202,39 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 **Decision:** A player who leaves before the game starts frees their seat.
 **Consequences:** New `leave` client message. The seat and its token are removed. Player ids stay unique.
 
+### D-044 — Web client hosting
+**Status:** Accepted
+**Decision:** The web client is hosted on Cloudflare Pages, separately from the server Worker.
+**Consequences:** The client reaches the server through a proxy (D-047).
+
+### D-045 — Addresses
+**Status:** Accepted
+**Decision:** Use the free Cloudflare addresses for now (server on `workers.dev`, client on `pages.dev`).
+**Consequences:** No custom domain yet.
+
+### D-046 — Releases
+**Status:** Accepted
+**Decision:** GitHub Actions deploys on push to the default branch (`master`).
+**Consequences:** A push by the owner publishes. Agents still never push or deploy.
+
+### D-047 — Pages forwards /rooms to the Worker
+**Status:** Accepted
+**Decision:** A Pages Function forwards `/rooms` (HTTP and WebSocket) to the server Worker.
+**Consequences:** One address for players; no CORS and no server URL in the client.
+
+### D-048 — Deploy gates
+**Status:** Accepted
+**Decision:** Type check, unit tests, build and browser tests must pass before GitHub Actions deploys.
+**Consequences:** A failing check blocks the release.
+
+### D-049 — Room creation rate limit
+**Status:** Accepted
+**Decision:** Room creation is rate limited before the game is public.
+**Consequences:** Part of the deployment task.
+
 ## Open decisions
 
-- **O-010 Operations:** domain, monitoring and release process.
+- **O-010 Operations:** monitoring, and a custom domain later.
 - **O-012 Turn timer reset:** a player can get a fresh turn limit by disconnecting and reconnecting on their turn (D-033). Postponed by owner; to be revisited.
 
 ## Decision record format

@@ -297,3 +297,27 @@ Scope: `src/client/`, `tests/src/client/`, `tests/e2e/`.
 Done when type check, unit tests and browser tests pass. Update `HANDOFF_CLIENT.md`.
 
 Never commit or push. Stop and report any missing rule or contract.
+
+## Prompt 22 — Deployment
+
+Read the documents listed in `AGENT_GUIDELINES.md` section 1.
+
+Scope: deployment configuration, `.github/workflows/`, the Pages Function, `src/server/`,
+`tests/`, `README.md`.
+
+- Deploy the client to Cloudflare Pages and the server as a Worker (D-044, D-045).
+- A Pages Function forwards `/rooms`, including WebSocket upgrades, to the Worker through a
+  service binding (D-047). The client code and local development keep working unchanged.
+- Rate limit `POST /rooms` in the Worker with the Cloudflare rate limiting binding (D-049):
+  5 per 60 seconds per client IP. Check that the real client IP survives the Pages forwarding.
+  The client shows a Chilean Spanish message when limited; report any contract change needed.
+- GitHub Actions on push to `master`: `npm ci`, type check, unit tests, build, browser tests,
+  then deploy the Worker, then Pages (D-046, D-048). Secrets come from GitHub only.
+- Document the owner's one-time setup in `README.md`: Pages project, API token permissions,
+  GitHub secrets, and how to roll back.
+- No new dependencies. Do not deploy or push.
+
+Done when all checks pass locally and the Pages forwarding is verified with `wrangler` in local mode,
+including a WebSocket game start. State what only a real deploy can verify. Update `HANDOFF.md`.
+
+Never commit or push. Stop and report any missing rule or contract.
