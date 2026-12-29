@@ -133,6 +133,7 @@ test('creates a room, adds a bot, starts a game and reconnects with the saved to
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Mesa de juego' })).toBeVisible();
 
+  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Salir' }).click();
   await expect(page.getByRole('heading', { name: 'Salas públicas' })).toBeVisible();
 });
@@ -169,7 +170,15 @@ test('plays a round against a bot from the deal to the next round on a phone vie
       await chosen.click();
       await expect(discardButton).toBeEnabled();
       await discardButton.click();
-      await expect(discardButton).toBeDisabled();
+      await expect
+        .poll(
+          async () =>
+            (await resultsHeading.isVisible()) ||
+            (await discardButton
+              .evaluate((element) => (element as HTMLButtonElement).disabled)
+              .catch(() => false)),
+        )
+        .toBe(true);
       continue;
     }
     await page.waitForTimeout(50);
@@ -198,6 +207,10 @@ test('reorders the hand and discards by dragging with pointer events', async ({ 
   await expect(page.locator('[data-hand-card]')).toHaveCount(13);
 
   const cards = page.locator('[data-hand-card]');
+  await cards.nth(0).evaluate((element) => (element as HTMLButtonElement).click());
+  await expect(cards.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await cards.nth(0).evaluate((element) => (element as HTMLButtonElement).click());
+  await expect(cards.nth(0)).toHaveAttribute('aria-pressed', 'false');
   await cards.nth(12).scrollIntoViewIfNeeded();
   const before = await cards.evaluateAll((els) =>
     els.map((el) => el.getAttribute('data-hand-card')),

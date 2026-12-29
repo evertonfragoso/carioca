@@ -52,19 +52,21 @@ interface StraightOptions {
   anySuit: boolean;
   exactLength?: number;
   minLength?: number;
+  jokerEnd?: 'low' | 'high';
 }
 
-export function findStraight(
+export function findStraightOptions(
   cards: readonly Card[],
   wrap: boolean,
   options: StraightOptions,
-): StraightResult | null {
+): StraightResult[] {
   const minLength = options.exactLength ?? options.minLength ?? 4;
-  if (cards.length < minLength) return null;
-  if (options.exactLength !== undefined && cards.length !== options.exactLength) return null;
-  if (cards.some((card) => card.joker) && !options.allowJoker) return null;
-  if (cards.length > 13) return null;
+  if (cards.length < minLength) return [];
+  if (options.exactLength !== undefined && cards.length !== options.exactLength) return [];
+  if (cards.some((card) => card.joker) && !options.allowJoker) return [];
+  if (cards.length > 13) return [];
 
+  const results: StraightResult[] = [];
   for (let s = 1; s <= 13; s++) {
     const start = s as Rank;
     if (!validStraightStart(start, wrap, cards.length)) continue;
@@ -100,9 +102,103 @@ export function findStraight(
       failed = true;
       break;
     }
-    if (!failed && used.size === cards.length) return { start, cards: ordered };
+    if (failed || used.size !== cards.length) continue;
+    if (options.jokerEnd && cards.some((card) => card.joker)) {
+      const jokerIndex = ordered.findIndex((card) => card.joker);
+      if (
+        jokerIndex === -1 ||
+        (options.jokerEnd === 'low' && jokerIndex !== 0) ||
+        (options.jokerEnd === 'high' && jokerIndex !== ordered.length - 1)
+      ) {
+        continue;
+      }
+    }
+    results.push({ start, cards: ordered });
   }
-  return null;
+  return results;
+}
+
+export function findStraight(
+  cards: readonly Card[],
+  wrap: boolean,
+  options: StraightOptions,
+): StraightResult | null {
+  return findStraightOptions(cards, wrap, options)[0] ?? null;
+}
+
+export function jokerEndsForStraight(
+  cards: readonly Card[],
+  wrap: boolean,
+  anySuit: boolean,
+  exactLength?: number,
+): ('low' | 'high')[] {
+  if (!cards.some((card) => card.joker)) return [];
+  const ends = new Set<'low' | 'high'>();
+  for (const result of findStraightOptions(cards, wrap, { allowJoker: true, anySuit, exactLength })) {
+    const jokerIndex = result.cards.findIndex((card) => card.joker);
+    if (jokerIndex === 0) ends.add('low');
+    if (jokerIndex === result.cards.length - 1) ends.add('high');
+  }
+  return Array.from(ends);
+}
+
+export function addStraightEnds(
+  combo: Extract<Combination, { kind: 'straight' }>,
+  cards: readonly Card[],
+  wrap: boolean,
+): ('low' | 'high')[] {
+  if (cards.length === 0) return [];
+  const anySuit = combo.suit === null;
+  const ends: ('low' | 'high')[] = [];
+  for (const end of ['low', 'high'] as const) {
+    const combined =
+      end === 'low' ? [...cards, ...combo.cards] : [...combo.cards, ...cards];
+    const start = end === 'low' ? rankAt(combo.start, -cards.length) : combo.start;
+    if (!validStraightAgainst(combined, start, wrap, anySuit)) continue;
+    ends.push(end);
+  }
+  return ends;
+}
+
+function validStraightAgainst(
+  cards: readonly Card[],
+  start: Rank,
+  wrap: boolean,
+  anySuit: boolean,
+): boolean {
+  if (cards.length < 4) return false;
+  if (!wrap) {
+    for (let i = 1; i < cards.length - 1; i++) {
+      if (rankAt(start, i) === 1) return false;
+    }
+  }
+  let jokers = 0;
+  let suit: Suit | null = null;
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i];
+    if (card.joker) {
+      jokers++;
+      if (jokers > 1) return false;
+      continue;
+    }
+    if (card.rank !== rankAt(start, i)) return false;
+    if (!anySuit) {
+      if (suit === null) suit = card.suit;
+      else if (card.suit !== suit) return false;
+    }
+  }
+  return anySuit || suit !== null;
+}
+
+export function botSeatNumber(
+  seats: readonly { id: string; bot: string | null }[],
+  seatId: string,
+): number | undefined {
+  const seat = seats.find((item) => item.id === seatId);
+  if (!seat?.bot) return undefined;
+  const sameLevel = seats.filter((item) => item.bot === seat.bot);
+  if (sameLevel.length < 2) return undefined;
+  return sameLevel.findIndex((item) => item.id === seatId) + 1;
 }
 
 function validSet(cards: readonly Card[], minLength = 3): boolean {
@@ -141,7 +237,12 @@ function buildSetCandidates(cards: readonly Card[]): NewCombo[] {
   return out;
 }
 
-function buildStraightCandidates(cards: readonly Card[], wrap: boolean, length: number): NewCombo[] {
+function buildStraightCandidates(
+  cards: readonly Card[],
+  wrap: boolean,
+  length: number,
+  jokerEnd?: 'low' | 'high',
+): NewCombo[] {
   const out: NewCombo[] = [];
   for (const indexes of chooseIndexes(cards, length)) {
     const selected = indexes.map((i) => cards[i]);
@@ -149,6 +250,7 @@ function buildStraightCandidates(cards: readonly Card[], wrap: boolean, length: 
       allowJoker: true,
       anySuit: false,
       exactLength: length,
+      jokerEnd,
     });
     if (straight) {
       out.push({
@@ -165,12 +267,14 @@ export function buildGoDownCombos(
   cards: readonly Card[],
   objective: Objective,
   wrap: boolean,
+  jokerEnd?: 'low' | 'high',
 ): NewCombo[] | null {
   if (objective.kind === 'dirtyStraight') {
     const straight = findStraight(cards, wrap, {
       allowJoker: true,
       anySuit: true,
       exactLength: 13,
+      jokerEnd,
     });
     return straight
       ? [{ kind: 'straight', cardIds: straight.cards.map((c) => c.id), start: straight.start }]
@@ -191,7 +295,7 @@ export function buildGoDownCombos(
   if (cards.length !== neededCards) return null;
 
   const sets = buildSetCandidates(cards);
-  const straights = buildStraightCandidates(cards, wrap, 4);
+  const straights = buildStraightCandidates(cards, wrap, 4, jokerEnd);
   const chosen: NewCombo[] = [];
   const used = new Set<CardId>();
 
@@ -222,9 +326,13 @@ export function buildGoDownCombos(
   return search(objective.sets, objective.straights) ? chosen : null;
 }
 
-export function buildMeldCombo(cards: readonly Card[], wrap: boolean): NewCombo | null {
+export function buildMeldCombo(
+  cards: readonly Card[],
+  wrap: boolean,
+  jokerEnd?: 'low' | 'high',
+): NewCombo | null {
   if (validSet(cards)) return { kind: 'set', cardIds: cards.map((c) => c.id) };
-  const straight = findStraight(cards, wrap, { allowJoker: true, anySuit: false });
+  const straight = findStraight(cards, wrap, { allowJoker: true, anySuit: false, jokerEnd });
   return straight
     ? { kind: 'straight', cardIds: straight.cards.map((c) => c.id), start: straight.start }
     : null;

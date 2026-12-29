@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { BotLevel, RoomInfo } from '../shared/types.js';
+import { botSeatNumber } from './game.js';
 import { esCL } from './i18n/es-CL.js';
 
 interface WaitingRoomScreenProps {
@@ -33,7 +34,9 @@ export function WaitingRoomScreen({ room, playerId, connected, onAddBot, onStart
             <li key={seat.id} className="seat-item">
               <span className="seat-number">{esCL.waiting.seatNumber(index + 1)}</span>
               <span className="seat-name">
-                {seat.bot ? esCL.waiting.botSeat(seat.bot) : seat.nickname}
+                {seat.bot
+                  ? esCL.waiting.botSeat(seat.bot, botSeatNumber(room.seats, seat.id))
+                  : seat.nickname}
               </span>
               <span className="seat-tags">
                 {seat.id === room.hostId && <span className="tag">{esCL.waiting.host}</span>}

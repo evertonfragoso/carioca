@@ -252,6 +252,71 @@ describe('RoomService', () => {
     expect(h.service.getSnapshot()!.room.seats[0].nickname).toBe('Ana');
   });
 
+  it('frees a lobby seat on leave and reuses the lowest unused player id (D-043)', async () => {
+    const h = makeHarness();
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: true, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Cara' });
+    const oldToken = h.service.getSnapshot()!.tokens.p1;
+
+    await h.service.handleMessage('p1', { type: 'leave' });
+
+    const afterLeave = h.service.getSnapshot()!;
+    expect(afterLeave.room.seats.map((s) => s.id)).toEqual(['p0', 'p2']);
+    expect(afterLeave.room.hostId).toBe('p0');
+    expect(afterLeave.tokens.p1).toBeUndefined();
+    expect(h.lobbyUpdates[h.lobbyUpdates.length - 1]).toEqual({
+      code: 'ROOM1',
+      isPublic: true,
+      players: 2,
+      joinable: true,
+    });
+    const lastRoomToP0 = (h.sent.get('p0') ?? [])
+      .filter((m): m is Extract<ServerMessage, { type: 'room' }> => m.type === 'room')
+      .at(-1);
+    expect(lastRoomToP0?.room.seats.map((s) => s.id)).toEqual(['p0', 'p2']);
+
+    const rejoined = await h.service.handleMessage(null, {
+      type: 'joinRoom',
+      code: 'ROOM1',
+      nickname: 'Dan',
+    });
+    expect(rejoined).toBe('p1');
+    const snap = h.service.getSnapshot()!;
+    expect(snap.room.seats.map((s) => s.id)).toEqual(['p0', 'p2', 'p1']);
+    expect(snap.tokens.p1).not.toBe(oldToken);
+    const tokenValues = snap.room.seats.map((s) => snap.tokens[s.id]);
+    expect(new Set(tokenValues).size).toBe(3);
+  });
+
+  it('migrates host when the host leaves the lobby and ignores leave during a game', async () => {
+    const h = makeHarness();
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Cara' });
+    await h.service.handleMessage('p0', { type: 'leave' });
+    expect(h.service.getSnapshot()!.room.hostId).toBe('p1');
+    expect(h.service.getSnapshot()!.room.seats.map((s) => s.id)).toEqual(['p1', 'p2']);
+
+    await h.service.handleMessage('p1', { type: 'startGame' });
+    await h.service.handleMessage('p2', { type: 'leave' });
+    expect(h.service.getSnapshot()!.room.seats.map((s) => s.id)).toEqual(['p1', 'p2']);
+    expect(h.service.getSnapshot()!.tokens.p2).toBeDefined();
+  });
+
+  it('gives bots unique ids after a seat leaves', async () => {
+    const h = makeHarness();
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h.service.handleMessage('p0', { type: 'addBot', level: 'easy' });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Cara' });
+    await h.service.handleMessage('p1', { type: 'leave' });
+    await h.service.handleMessage('p0', { type: 'addBot', level: 'easy' });
+    const ids = h.service.getSnapshot()!.room.seats.map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.filter((id) => id.startsWith('bot-'))).toHaveLength(2);
+  });
+
   it('rejects replacing a connected human player with a bot', async () => {
     const h = makeHarness();
     await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });

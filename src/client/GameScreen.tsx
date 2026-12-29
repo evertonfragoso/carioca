@@ -11,14 +11,18 @@ import type {
   CardId,
   Combination,
   LastRound,
+  NewCombo,
   PlayerView,
   RoomInfo,
 } from '../shared/types.js';
 import { CardBack, CardFace } from './Card.js';
 import {
+  addStraightEnds,
+  botSeatNumber,
   buildGoDownCombos,
   buildMeldCombo,
   getObjectiveForRound,
+  jokerEndsForStraight,
   jokerPlacementEnds,
   sortHand,
 } from './game.js';
@@ -32,12 +36,14 @@ interface GameScreenProps {
   connected: boolean;
   onAction: (action: Action) => void;
   onContinue: () => void;
+  onReplaceWithBot: (playerId: string) => void;
 }
 
-interface PendingJoker {
-  comboId: string;
-  cardId: CardId;
-}
+type PendingEnd =
+  | { kind: 'joker'; comboId: string; cardId: CardId }
+  | { kind: 'add'; comboId: string; cardIds: CardId[] }
+  | { kind: 'goDown' }
+  | { kind: 'meld' };
 
 interface DragStart {
   pointerId: number;
@@ -57,14 +63,17 @@ export function GameScreen({
   connected,
   onAction,
   onContinue,
+  onReplaceWithBot,
 }: GameScreenProps) {
   const [handOrder, setHandOrder] = useState<CardId[]>(() => view.hand.map((card) => card.id));
   const [selectedIds, setSelectedIds] = useState<CardId[]>([]);
   const [selectionHint, setSelectionHint] = useState<string | null>(null);
-  const [pendingJoker, setPendingJoker] = useState<PendingJoker | null>(null);
+  const [pendingEnd, setPendingEnd] = useState<PendingEnd | null>(null);
+  const [continueSent, setContinueSent] = useState(false);
   const [dragGhost, setDragGhost] = useState<{ card: Card; x: number; y: number } | null>(null);
   const [remainingMs, setRemainingMs] = useState<number | null>(turnRemainingMs);
   const dragRef = useRef<DragStart | null>(null);
+  const suppressClickRef = useRef(false);
 
   const handById = new Map(view.hand.map((card) => [card.id, card]));
   const orderedHand: Card[] = [];
@@ -94,7 +103,15 @@ export function GameScreen({
   function playerName(playerId: string): string {
     const seat = room.seats.find((item) => item.id === playerId);
     if (!seat) return playerId;
-    return seat.bot ? esCL.waiting.botSeat(seat.bot) : seat.nickname;
+    return seat.bot
+      ? esCL.waiting.botSeat(seat.bot, botSeatNumber(room.seats, seat.id))
+      : seat.nickname;
+  }
+
+  function canReplacePlayer(playerId: string): boolean {
+    if (room.hostId !== view.you) return false;
+    const seat = room.seats.find((item) => item.id === playerId);
+    return Boolean(seat && seat.bot === null && !seat.connected);
   }
 
   useEffect(() => {
@@ -109,13 +126,21 @@ export function GameScreen({
         next.length === previous.length && next.every((id, index) => id === previous[index]);
       return unchanged ? previous : next;
     });
+    const currentSet = new Set(view.hand.map((card) => card.id));
+    setSelectedIds((previous) => {
+      const kept = previous.filter((id) => currentSet.has(id));
+      return kept.length === previous.length ? previous : kept;
+    });
   }, [view.hand]);
 
   useEffect(() => {
-    setSelectedIds([]);
     setSelectionHint(null);
-    setPendingJoker(null);
+    setPendingEnd(null);
   }, [view.version]);
+
+  useEffect(() => {
+    setContinueSent(false);
+  }, [view.status, view.roundIndex]);
 
   useEffect(() => {
     setRemainingMs(turnRemainingMs);
@@ -135,7 +160,7 @@ export function GameScreen({
 
   function toggleSelection(cardId: CardId): void {
     setSelectionHint(null);
-    setPendingJoker(null);
+    setPendingEnd(null);
     setSelectedIds((previous) =>
       previous.includes(cardId)
         ? previous.filter((id) => id !== cardId)
@@ -148,41 +173,114 @@ export function GameScreen({
     setSelectionHint(null);
   }
 
-  function handleGoDown(): void {
+  function comboIsAmbiguous(combo: NewCombo, anySuit: boolean, exactLength?: number): boolean {
+    if (combo.kind !== 'straight') return false;
+    const byId = new Map(selectedCards.map((card) => [card.id, card]));
+    const cards = combo.cardIds
+      .map((id) => byId.get(id))
+      .filter((card): card is Card => card !== undefined);
+    return jokerEndsForStraight(cards, view.config.wrap, anySuit, exactLength).length === 2;
+  }
+
+  function handleGoDown(end?: 'low' | 'high'): void {
     if (!objective) return;
-    const combos = buildGoDownCombos(selectedCards, objective, view.config.wrap);
+    const combos = buildGoDownCombos(selectedCards, objective, view.config.wrap, end);
     if (!combos) {
+      setPendingEnd(null);
       setSelectionHint(esCL.game.invalidSelectionGoDown);
       return;
     }
+    if (!end) {
+      const anySuit = objective.kind === 'dirtyStraight';
+      const exactLength =
+        objective.kind === 'combos' ? 4 : objective.kind === 'dirtyStraight' ? 13 : undefined;
+      if (combos.some((combo) => comboIsAmbiguous(combo, anySuit, exactLength))) {
+        setPendingEnd({ kind: 'goDown' });
+        return;
+      }
+    }
+    setPendingEnd(null);
     setSelectionHint(null);
     onAction({ type: 'goDown', combos });
   }
 
-  function handleMeld(): void {
-    const combo = buildMeldCombo(selectedCards, view.config.wrap);
+  function handleMeld(end?: 'low' | 'high'): void {
+    const combo = buildMeldCombo(selectedCards, view.config.wrap, end);
     if (!combo) {
+      setPendingEnd(null);
       setSelectionHint(esCL.game.invalidSelectionMeld);
       return;
     }
+    if (!end && comboIsAmbiguous(combo, false)) {
+      setPendingEnd({ kind: 'meld' });
+      return;
+    }
+    setPendingEnd(null);
     setSelectionHint(null);
     onAction({ type: 'meld', combo });
   }
 
-  function handleJokerEnd(end: 'low' | 'high'): void {
-    if (!pendingJoker) return;
-    const pending = pendingJoker;
-    setPendingJoker(null);
-    onAction({
-      type: 'replaceJoker',
-      comboId: pending.comboId,
-      cardId: pending.cardId,
-      end,
-    });
+  function resolveEnd(end: 'low' | 'high'): void {
+    const pending = pendingEnd;
+    if (!pending) return;
+    setPendingEnd(null);
+    if (pending.kind === 'joker') {
+      onAction({
+        type: 'replaceJoker',
+        comboId: pending.comboId,
+        cardId: pending.cardId,
+        end,
+      });
+    } else if (pending.kind === 'add') {
+      onAction({
+        type: 'addCards',
+        comboId: pending.comboId,
+        cardIds: pending.cardIds,
+        end,
+      });
+    } else if (pending.kind === 'goDown') {
+      handleGoDown(end);
+    } else {
+      handleMeld(end);
+    }
+  }
+
+  function handleAddToCombo(combo: Combination, cardIds: CardId[]): void {
+    if (cardIds.length === 0) return;
+    if (combo.kind === 'straight') {
+      const cards = cardIds
+        .map((id) => handById.get(id))
+        .filter((card): card is Card => card !== undefined);
+      const ends = addStraightEnds(combo, cards, view.config.wrap);
+      if (ends.length === 2) {
+        setSelectionHint(null);
+        setPendingEnd({ kind: 'add', comboId: combo.id, cardIds });
+        return;
+      }
+      setSelectionHint(null);
+      onAction({ type: 'addCards', comboId: combo.id, cardIds, end: ends[0] ?? 'high' });
+      return;
+    }
+    setSelectionHint(null);
+    onAction({ type: 'addCards', comboId: combo.id, cardIds, end: 'high' });
+  }
+
+  function handleComboTap(combo: Combination): void {
+    if (!canPlay || selectedCards.length === 0) return;
+    handleAddToCombo(combo, selectedCards.map((card) => card.id));
+  }
+
+  function handleCardClick(cardId: CardId): void {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    toggleSelection(cardId);
   }
 
   function handleCardPointerDown(event: ReactPointerEvent<HTMLButtonElement>, card: Card): void {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    suppressClickRef.current = false;
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = {
       pointerId: event.pointerId,
@@ -216,10 +314,11 @@ export function GameScreen({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    if (!drag.active) {
-      toggleSelection(drag.cardId);
-      return;
-    }
+    if (!drag.active) return;
+    suppressClickRef.current = true;
+    setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 0);
     handleDrop(drag.cardId, event.clientX, event.clientY);
   }
 
@@ -269,7 +368,7 @@ export function GameScreen({
       if (!combo || combo.kind !== 'straight' || draggedCard.joker) return;
       const ends = jokerPlacementEnds(combo, view.config.wrap);
       if (ends.length === 2) {
-        setPendingJoker({ comboId: combo.id, cardId: draggedCard.id });
+        setPendingEnd({ kind: 'joker', comboId: combo.id, cardId: draggedCard.id });
       } else {
         onAction({
           type: 'replaceJoker',
@@ -289,13 +388,7 @@ export function GameScreen({
       const cardIds = selectedSet.has(cardId)
         ? orderedHand.filter((card) => selectedSet.has(card.id)).map((card) => card.id)
         : [cardId];
-      let end: 'low' | 'high' = 'high';
-      if (combo.kind === 'straight') {
-        const rect = comboDrop.getBoundingClientRect();
-        end = x < rect.left + rect.width / 2 ? 'low' : 'high';
-      }
-      setSelectionHint(null);
-      onAction({ type: 'addCards', comboId: combo.id, cardIds, end });
+      handleAddToCombo(combo, cardIds);
       return;
     }
 
@@ -313,8 +406,25 @@ export function GameScreen({
         : combo.suit === null
           ? esCL.game.comboDirtyStraight
           : esCL.game.comboStraight;
+    const targetable = canPlay && selectedCards.length > 0;
     return (
-      <div key={combo.id} className="combo" data-drop="combo" data-combo-id={combo.id}>
+      <div
+        key={combo.id}
+        className={`combo${targetable ? ' combo-target' : ''}`}
+        data-drop="combo"
+        data-combo-id={combo.id}
+        role={targetable ? 'button' : undefined}
+        tabIndex={targetable ? 0 : undefined}
+        aria-label={targetable ? esCL.game.addToComboLabel(label) : undefined}
+        onClick={() => handleComboTap(combo)}
+        onKeyDown={(event) => {
+          if (!targetable) return;
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            handleComboTap(combo);
+          }
+        }}
+      >
         <div className="combo-label">{label}</div>
         <div className="combo-cards">
           {combo.cards.map((card) => (
@@ -378,10 +488,13 @@ export function GameScreen({
             <button
               type="button"
               className="primary"
-              disabled={!connected}
-              onClick={onContinue}
+              disabled={!connected || continueSent}
+              onClick={() => {
+                setContinueSent(true);
+                onContinue();
+              }}
             >
-              {esCL.actions.continue}
+              {continueSent ? esCL.game.waitingOthers : esCL.actions.continue}
             </button>
           )}
         </section>
@@ -437,6 +550,15 @@ export function GameScreen({
                 <span>{esCL.game.cardsCount(player.handCount)}</span>
                 <span>{esCL.game.score(player.score)}</span>
                 {player.wentDown && <span className="tag">{esCL.game.downTag}</span>}
+                {canReplacePlayer(player.id) && (
+                  <button
+                    type="button"
+                    className="secondary replace-bot"
+                    onClick={() => onReplaceWithBot(player.id)}
+                  >
+                    {esCL.actions.replaceWithBot}
+                  </button>
+                )}
               </span>
             </li>
           ))}
@@ -489,17 +611,29 @@ export function GameScreen({
           <div className="table-combos">{view.table.map(renderCombo)}</div>
         )}
 
-        {pendingJoker && (
-          <div className="end-prompt" role="dialog" aria-label={esCL.game.jokerSwapPrompt}>
-            <p>{esCL.game.jokerSwapPrompt}</p>
+        {pendingEnd && (
+          <div
+            className="end-prompt"
+            role="dialog"
+            aria-label={
+              pendingEnd.kind === 'add'
+                ? esCL.game.addCardsEndPrompt
+                : esCL.game.jokerSwapPrompt
+            }
+          >
+            <p>
+              {pendingEnd.kind === 'add'
+                ? esCL.game.addCardsEndPrompt
+                : esCL.game.jokerSwapPrompt}
+            </p>
             <div className="button-row">
-              <button type="button" className="primary" onClick={() => handleJokerEnd('low')}>
+              <button type="button" className="primary" onClick={() => resolveEnd('low')}>
                 {esCL.actions.lowEnd}
               </button>
-              <button type="button" className="primary" onClick={() => handleJokerEnd('high')}>
+              <button type="button" className="primary" onClick={() => resolveEnd('high')}>
                 {esCL.actions.highEnd}
               </button>
-              <button type="button" className="secondary" onClick={() => setPendingJoker(null)}>
+              <button type="button" className="secondary" onClick={() => setPendingEnd(null)}>
                 {esCL.actions.cancel}
               </button>
             </div>
@@ -541,6 +675,7 @@ export function GameScreen({
                 onPointerMove={handleCardPointerMove}
                 onPointerUp={handleCardPointerUp}
                 onPointerCancel={handleCardPointerCancel}
+                onClick={() => handleCardClick(card.id)}
                 onKeyDown={(event) => handleCardKeyDown(event, card.id)}
               >
                 <CardFace card={card} />
@@ -554,7 +689,7 @@ export function GameScreen({
               type="button"
               className="secondary"
               disabled={!canPlay || selectedCards.length === 0}
-              onClick={handleMeld}
+              onClick={() => handleMeld()}
             >
               {esCL.actions.meld}
             </button>
@@ -563,7 +698,7 @@ export function GameScreen({
               type="button"
               className="primary"
               disabled={!canPlay || selectedCards.length === 0}
-              onClick={handleGoDown}
+              onClick={() => handleGoDown()}
             >
               {esCL.actions.goDown}
             </button>

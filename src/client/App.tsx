@@ -309,6 +309,11 @@ export function App() {
     sendMessage({ type: 'continue' });
   }
 
+  function handleReplaceWithBot(playerId: string): void {
+    setError(null);
+    sendMessage({ type: 'addBot', level: 'medium', replaces: playerId });
+  }
+
   function retryConnection(): void {
     const saved = sessionRef.current;
     if (!saved) return;
@@ -319,6 +324,17 @@ export function App() {
   }
 
   function leaveRoom(): void {
+    if (viewMessage?.view.status === 'playing' && !window.confirm(esCL.game.leaveConfirm)) {
+      return;
+    }
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify({ type: 'leave' } satisfies ClientMessage));
+      } catch {
+        // Socket closed during leave.
+      }
+    }
     clearReconnectTimer();
     closeSocket();
     pendingRef.current = null;
@@ -396,6 +412,7 @@ export function App() {
           connected={status === 'connected'}
           onAction={handleAction}
           onContinue={handleContinue}
+          onReplaceWithBot={handleReplaceWithBot}
         />
       )}
     </div>

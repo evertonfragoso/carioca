@@ -130,7 +130,10 @@ export class RoomDO {
       const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
       const msg = JSON.parse(raw) as ClientMessage;
       const previousId = att?.playerId ?? null;
-      await service.handleMessage(previousId, msg, reply);
+      const nextId = await service.handleMessage(previousId, msg, reply);
+      if (nextId !== previousId) {
+        ws.serializeAttachment?.({ playerId: nextId, code } satisfies SocketAttachment);
+      }
     } catch {
       reply({ type: 'error', code: 'invalidAction' });
     }

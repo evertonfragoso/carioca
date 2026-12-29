@@ -297,6 +297,21 @@ describe('RoomDO sockets and concurrent messages', () => {
     expect(snap.room.seats.find((s) => s.id === 'p1')!.connected).toBe(false);
   });
 
+  it('clears the socket player on leave so a later close does not disconnect a reused id', async () => {
+    const { room, store } = makeRoom();
+    await createRoom(room);
+    const ws1 = await connect(room);
+    await send(room, ws1, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await send(room, ws1, { type: 'leave' });
+    expect(store.load('ROOM1')!.room.seats.map((s) => s.id)).toEqual(['p0']);
+
+    const ws2 = await connect(room);
+    await send(room, ws2, { type: 'joinRoom', code: 'ROOM1', nickname: 'Cara' });
+    expect(store.load('ROOM1')!.room.seats.find((s) => s.id === 'p1')!.nickname).toBe('Cara');
+    await room.webSocketClose(ws1);
+    expect(store.load('ROOM1')!.room.seats.find((s) => s.id === 'p1')!.connected).toBe(true);
+  });
+
   it('rejects a second join from an already connected socket', async () => {
     const { room, store } = makeRoom();
     const ws0 = await createRoom(room);

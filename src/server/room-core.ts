@@ -101,6 +101,9 @@ export class RoomService {
         if (!connectionPlayerId) return null;
         this.continueRound(connectionPlayerId);
         return connectionPlayerId;
+      case 'leave':
+        if (!connectionPlayerId) return null;
+        return (await this.leaveLobby(connectionPlayerId)) ? null : connectionPlayerId;
       case 'startGame':
         if (!connectionPlayerId) return null;
         await this.startGame(connectionPlayerId);
@@ -238,7 +241,7 @@ export class RoomService {
       return null;
     }
 
-    const playerId = `p${room.seats.length}`;
+    const playerId = this.nextPlayerId();
     const newToken = this.makeToken();
     room.seats.push({ id: playerId, nickname: nickname.trim(), bot: null, connected: true });
     tokens[playerId] = newToken;
@@ -249,6 +252,38 @@ export class RoomService {
     this.broadcastRoom(playerId);
     await this.updateLobby();
     return playerId;
+  }
+
+  private async leaveLobby(playerId: PlayerId): Promise<boolean> {
+    if (!this.snapshot || this.snapshot.game !== null) return false;
+    const { room, tokens } = this.snapshot;
+    const index = room.seats.findIndex((s) => s.id === playerId && s.bot === null);
+    if (index === -1) return false;
+    room.seats.splice(index, 1);
+    delete tokens[playerId];
+    this.ensureHost();
+    this.persist();
+    this.broadcastRoom();
+    await this.updateLobby();
+    return true;
+  }
+
+  private nextPlayerId(): PlayerId {
+    if (!this.snapshot) return 'p0';
+    const used = new Set(this.snapshot.room.seats.map((s) => s.id));
+    for (let i = 0; ; i++) {
+      const id = `p${i}`;
+      if (!used.has(id)) return id;
+    }
+  }
+
+  private nextBotId(): PlayerId {
+    if (!this.snapshot) return 'bot-0';
+    const used = new Set(this.snapshot.room.seats.map((s) => s.id));
+    for (let i = 0; ; i++) {
+      const id = `bot-${i}`;
+      if (!used.has(id)) return id;
+    }
   }
 
   async handleDisconnect(playerId: PlayerId): Promise<void> {
@@ -371,7 +406,7 @@ export class RoomService {
       this.sendError(playerId, 'roomFull');
       return;
     }
-    const botId = `bot-${room.seats.length}`;
+    const botId = this.nextBotId();
     room.seats.push({ id: botId, nickname: `Bot (${level})`, bot: level, connected: true });
     this.persist();
     this.broadcastRoom();

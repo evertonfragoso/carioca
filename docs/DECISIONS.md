@@ -197,6 +197,11 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 **Decision:** A player drags the real card onto the joker on the table.
 **Consequences:** The drop sends `replaceJoker`.
 
+### D-043 — Leaving the lobby
+**Status:** Accepted
+**Decision:** A player who leaves before the game starts frees their seat.
+**Consequences:** New `leave` client message. The seat and its token are removed. Player ids stay unique.
+
 ## Open decisions
 
 - **O-010 Operations:** domain, monitoring and release process.

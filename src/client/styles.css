@@ -187,8 +187,11 @@ button.secondary {
 }
 
 .banner-error {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 20;
   border: 1px solid rgb(255 138 128 / 0.6);
-  background: rgb(163 42 42 / 0.55);
+  background: rgb(163 42 42 / 0.95);
 }
 
 .tag {
@@ -464,6 +467,12 @@ button.secondary {
   color: #e7dfc8;
 }
 
+.player-item .replace-bot {
+  min-height: 2rem;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.78rem;
+}
+
 .piles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -538,6 +547,11 @@ button.secondary {
   border: 1px solid rgb(255 255 255 / 0.14);
   border-radius: 0.75rem;
   background: rgb(0 0 0 / 0.16);
+}
+
+.combo.combo-target {
+  border-color: #ffd166;
+  cursor: pointer;
 }
 
 .combo-label {

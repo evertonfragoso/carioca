@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addStraightEnds,
+  botSeatNumber,
   buildGoDownCombos,
   buildMeldCombo,
   getObjectiveForRound,
+  jokerEndsForStraight,
   jokerPlacementEnds,
   sortHand,
 } from '../../../src/client/game.js';
@@ -125,5 +128,51 @@ describe('client game helpers', () => {
     expect(jokerPlacementEnds(combo, false)).toEqual(['low', 'high']);
     expect(jokerPlacementEnds({ ...combo, start: 1 }, false)).toEqual(['high']);
     expect(jokerPlacementEnds({ ...combo, start: 1 }, true)).toEqual(['low', 'high']);
+  });
+
+  it('offers the joker end when laying down a straight with two placements', () => {
+    const cards = [
+      card('s5', 5, 'spades'),
+      card('s6', 6, 'spades'),
+      card('s7', 7, 'spades'),
+      joker('j1'),
+    ];
+    expect(jokerEndsForStraight(cards, false, false, 4)).toEqual(['low', 'high']);
+    expect(buildGoDownCombos(cards, { kind: 'combos', sets: 0, straights: 1 }, false, 'low'))
+      .toEqual([{ kind: 'straight', cardIds: ['j1', 's5', 's6', 's7'], start: 4 }]);
+    expect(buildGoDownCombos(cards, { kind: 'combos', sets: 0, straights: 1 }, false, 'high'))
+      .toEqual([{ kind: 'straight', cardIds: ['s5', 's6', 's7', 'j1'], start: 5 }]);
+  });
+
+  it('finds which ends fit when adding cards to a straight', () => {
+    const combo = {
+      id: 'c1',
+      kind: 'straight' as const,
+      suit: 'hearts' as const,
+      start: 5 as Rank,
+      cards: [
+        card('h5', 5, 'hearts'),
+        card('h6', 6, 'hearts'),
+        card('h7', 7, 'hearts'),
+        card('h8', 8, 'hearts'),
+      ],
+    };
+    expect(addStraightEnds(combo, [card('h4', 4, 'hearts')], false)).toEqual(['low']);
+    expect(addStraightEnds(combo, [card('h9', 9, 'hearts')], false)).toEqual(['high']);
+    expect(addStraightEnds(combo, [joker('j1')], false)).toEqual(['low', 'high']);
+    expect(addStraightEnds(combo, [card('s9', 9, 'spades')], false)).toEqual([]);
+  });
+
+  it('numbers duplicate bots at the same level', () => {
+    const seats = [
+      { id: 'p0', bot: null },
+      { id: 'bot-0', bot: 'easy' },
+      { id: 'bot-1', bot: 'easy' },
+      { id: 'bot-2', bot: 'hard' },
+    ];
+    expect(botSeatNumber(seats, 'bot-0')).toBe(1);
+    expect(botSeatNumber(seats, 'bot-1')).toBe(2);
+    expect(botSeatNumber(seats, 'bot-2')).toBeUndefined();
+    expect(botSeatNumber(seats, 'p0')).toBeUndefined();
   });
 });
