@@ -321,3 +321,21 @@ Done when all checks pass locally and the Pages forwarding is verified with `wra
 including a WebSocket game start. State what only a real deploy can verify. Update `HANDOFF.md`.
 
 Never commit or push. Stop and report any missing rule or contract.
+
+## Prompt 23 — No new combinations after going down, and bot hoarding
+
+Read the documents listed in `AGENT_GUIDELINES.md` section 1.
+
+Scope: `src/engine/`, `src/bots/`, `src/shared/`, `src/server/`, `src/client/`, `tests/`.
+
+- Apply D-050, tests first: remove the `meld` action everywhere (types, validation, engine, bots,
+  client button and text). `addCards` and `replaceJoker` stay. A `meld` message gets `invalidAction`.
+- Fix medium and hard bots hoarding cards the current objective does not need. Reproduce first:
+  seeded `fast` games with 2 and 4 bots, at least 30 seeds per level, currently stall in round 6.
+- After both changes, every seeded game must finish. If one cannot because of the rules,
+  stop and report it. Do not invent a rule.
+- No new dependencies. Do not deploy.
+
+Done when type check, unit tests, build and browser tests pass. Update `HANDOFF.md`.
+
+Never commit or push. Stop and report any missing rule or contract.

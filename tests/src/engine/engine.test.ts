@@ -232,7 +232,7 @@ describe('GameEngine', () => {
     assertConserved(redeal.state);
   });
 
-  it('allows goDown with exact 3-card sets and blocks meld/addCards on same turn', () => {
+  it('allows goDown with exact 3-card sets and blocks addCards on same turn', () => {
     const engine = new GameEngine(makeRng(5));
     const base = engine.create({ preset: 'fast', wrap: false, turnLimitSeconds: null }, ['p0', 'p1']);
     const hand = [
@@ -451,8 +451,8 @@ describe('GameEngine', () => {
     expect(
       engine.apply(playState, 'p1', {
         type: 'meld',
-        combo: { kind: 'straight', start: 14 as Rank, cardIds: ['a', 'b', 'c', 'd'] },
-      }),
+        combo: { kind: 'set', cardIds: ['a', 'b', 'c'] },
+      } as unknown as Action),
     ).toEqual({ ok: false, error: 'invalidAction' });
     expect(
       engine.apply(playState, 'p1', {
@@ -472,12 +472,19 @@ describe('GameEngine', () => {
     ).toEqual({ ok: false, error: 'invalidAction' });
   });
 
-  it('rotates starter on nextRound and ends round on multi-card meld', () => {
+  it('rotates starter on nextRound and ends round on multi-card addCards', () => {
     const engine = new GameEngine(makeRng(13));
     const base = engine.create({ preset: 'fast', wrap: false, turnLimitSeconds: null }, ['p0', 'p1']);
+    const table: Combination = {
+      id: 'r0-c0',
+      kind: 'set',
+      rank: 9,
+      cards: [c('t1', 9, 'hearts'), c('t2', 9, 'spades'), c('t3', 9, 'diamonds')],
+    };
     const state: GameState = {
       ...base,
       turn: { seat: 1, number: 2, phase: 'play', takenCardId: null, drawnCardId: null },
+      table: [table],
       players: base.players.map((p, i) =>
         i === 1
           ? {
@@ -488,14 +495,16 @@ describe('GameEngine', () => {
           : p,
       ),
     };
-    const meld = engine.apply(state, 'p1', {
-      type: 'meld',
-      combo: { kind: 'set', cardIds: ['a', 'b', 'd'] },
+    const added = engine.apply(state, 'p1', {
+      type: 'addCards',
+      comboId: 'r0-c0',
+      cardIds: ['a', 'b', 'd'],
+      end: 'high',
     });
-    expect(meld.ok).toBe(true);
-    if (!meld.ok) return;
-    expect(meld.state.status).toBe('roundOver');
-    const next = engine.nextRound(meld.state);
+    expect(added.ok).toBe(true);
+    if (!added.ok) return;
+    expect(added.state.status).toBe('roundOver');
+    const next = engine.nextRound(added.state);
     expect(next.ok).toBe(true);
     if (!next.ok) return;
     expect(next.state.roundIndex).toBe(1);

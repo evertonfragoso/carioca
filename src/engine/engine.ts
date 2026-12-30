@@ -336,37 +336,6 @@ export class GameEngine {
         return { ok: true, state: next, events };
       }
 
-      case 'meld': {
-        if (next.turn.phase !== 'play') return err('wrongPhase');
-        if (player.wentDownOnTurn === null) return err('notDown');
-        if (player.wentDownOnTurn === next.turn.number) return err('tooSoonAfterGoingDown');
-
-        const c = action.combo;
-        if (!c || !Array.isArray(c.cardIds)) return err('invalidAction');
-        if (c.kind !== 'set' && c.kind !== 'straight') return err('invalidAction');
-        if (c.kind === 'straight' && !isValidRank(c.start)) return err('invalidAction');
-        const taken = takeCardsFromHand(player.hand, c.cardIds);
-        if (!taken) return err('cardNotInHand');
-
-        const id = comboId(next);
-        if (c.kind === 'set') {
-          const res = validateSet(taken.cards);
-          if (!res.valid) return err('invalidCombination');
-          next.table.push({ id, kind: 'set', rank: res.rank, cards: taken.cards });
-        } else {
-          const res = validateStraight(taken.cards, c.start, { wrap: next.config.wrap });
-          if (!res.valid) return err('invalidCombination');
-          next.table.push({ id, kind: 'straight', suit: res.suit, start: c.start, cards: taken.cards });
-        }
-        player.hand = taken.remaining;
-        events.push({ type: 'tableChanged', playerId, comboIds: [id] });
-        if (player.hand.length === 0) {
-          this.endRound(next, playerId, events);
-        }
-        next.version++;
-        return { ok: true, state: next, events };
-      }
-
       case 'addCards': {
         if (next.turn.phase !== 'play') return err('wrongPhase');
         if (player.wentDownOnTurn === null) return err('notDown');

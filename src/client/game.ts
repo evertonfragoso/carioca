@@ -326,18 +326,6 @@ export function buildGoDownCombos(
   return search(objective.sets, objective.straights) ? chosen : null;
 }
 
-export function buildMeldCombo(
-  cards: readonly Card[],
-  wrap: boolean,
-  jokerEnd?: 'low' | 'high',
-): NewCombo | null {
-  if (validSet(cards)) return { kind: 'set', cardIds: cards.map((c) => c.id) };
-  const straight = findStraight(cards, wrap, { allowJoker: true, anySuit: false, jokerEnd });
-  return straight
-    ? { kind: 'straight', cardIds: straight.cards.map((c) => c.id), start: straight.start }
-    : null;
-}
-
 export function jokerPlacementEnds(
   combo: Extract<Combination, { kind: 'straight' }>,
   wrap: boolean,

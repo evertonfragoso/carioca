@@ -4,6 +4,7 @@ import type {
   BotLevel,
   BotStrategy,
   Card,
+  CardId,
   GameEvent,
   Objective,
   PlayerId,
@@ -20,6 +21,8 @@ import {
   isDown,
   legalDiscardCards,
   legalDrawActions,
+  setCandidates,
+  straight4Candidates,
   wentDownThisTurn,
 } from './moves.js';
 
@@ -42,22 +45,76 @@ function validStart(start: Rank, wrap: boolean, length: number): boolean {
   return true;
 }
 
+interface KeepContext {
+  down: boolean;
+  reservedSetIds: Set<CardId>;
+  reservedStraightIds: Set<CardId>;
+  pairRanks: Set<Rank>;
+  remainingSets: number;
+  remainingStraights: number;
+}
+
+function buildKeepContext(
+  hand: readonly Card[],
+  view: PlayerView,
+  objective: Objective,
+): KeepContext {
+  const context: KeepContext = {
+    down: isDown(view),
+    reservedSetIds: new Set(),
+    reservedStraightIds: new Set(),
+    pairRanks: new Set(),
+    remainingSets: 0,
+    remainingStraights: 0,
+  };
+  if (context.down || objective.kind !== 'combos') return context;
+
+  let reservedSets = 0;
+  for (const cards of setCandidates(hand)) {
+    if (reservedSets >= objective.sets) break;
+    if (cards.some((card) => context.reservedSetIds.has(card.id))) continue;
+    for (const card of cards) context.reservedSetIds.add(card.id);
+    reservedSets++;
+  }
+  let reservedStraights = 0;
+  for (const candidate of straight4Candidates(hand, view.config.wrap)) {
+    if (reservedStraights >= objective.straights) break;
+    if (candidate.cards.some((card) => context.reservedStraightIds.has(card.id))) continue;
+    for (const card of candidate.cards) context.reservedStraightIds.add(card.id);
+    reservedStraights++;
+  }
+
+  context.remainingSets = Math.max(0, objective.sets - reservedSets);
+  context.remainingStraights = Math.max(0, objective.straights - reservedStraights);
+  if (context.remainingSets > 0) {
+    const counts = new Map<Rank, number>();
+    for (const card of hand) {
+      if (!card.joker) counts.set(card.rank, (counts.get(card.rank) ?? 0) + 1);
+    }
+    for (const [rank, count] of counts) {
+      if (context.pairRanks.size >= context.remainingSets) break;
+      if (count === 2) context.pairRanks.add(rank);
+    }
+  }
+  return context;
+}
+
 function comboKeepValue(
   card: Card,
   hand: readonly Card[],
-  setsNeeded: number,
-  straightsNeeded: number,
+  context: KeepContext,
   wrap: boolean,
 ): number {
-  if (setsNeeded === 0 && straightsNeeded === 0) return 0;
-  if (card.joker) return 25;
   let score = 0;
-  if (setsNeeded > 0) {
+  if (context.reservedSetIds.has(card.id)) {
+    score += card.joker ? 25 : 30;
+  } else if (context.remainingSets > 0 && !card.joker) {
     const count = hand.filter((c) => !c.joker && c.rank === card.rank).length;
-    if (count >= 3) score += 30;
-    else if (count === 2) score += 12;
+    if (count === 2 && context.pairRanks.has(card.rank)) score += 12;
   }
-  if (straightsNeeded > 0) {
+  if (context.reservedStraightIds.has(card.id)) {
+    score += card.joker ? 25 : 40;
+  } else if (context.remainingStraights > 0 && !card.joker) {
     let best = 0;
     const hasJoker = hand.some((c) => c.joker);
     for (let s = 1; s <= 13; s++) {
@@ -70,11 +127,12 @@ function comboKeepValue(
         if (hand.some((c) => !c.joker && c.suit === card.suit && c.rank === rank)) present++;
       }
       const value =
-        present >= 4 ? 40 : present === 3 ? (hasJoker ? 35 : 25) : present === 2 ? 8 : 0;
+        present >= 4 ? 0 : present === 3 ? (hasJoker ? 35 : 25) : present === 2 ? 8 : 0;
       if (value > best) best = value;
     }
     score += best;
   }
+  if (card.joker) score = Math.max(score, 25);
   return score;
 }
 
@@ -99,9 +157,10 @@ function keepValue(
   hand: readonly Card[],
   view: PlayerView,
   objective: Objective,
+  context: KeepContext,
 ): number {
-  if (isDown(view)) {
-    let value = comboKeepValue(card, hand, 1, 1, view.config.wrap);
+  if (context.down) {
+    let value = 0;
     for (const combo of view.table) {
       if (addEndsForCard(combo, card, view.config.wrap).length > 0) value += 50;
       if (canReplaceJoker(combo, card)) value += 40;
@@ -123,7 +182,7 @@ function keepValue(
     ).length;
     return 20 / same;
   }
-  return comboKeepValue(card, hand, objective.sets, objective.straights, view.config.wrap);
+  return comboKeepValue(card, hand, context, view.config.wrap);
 }
 
 function compareKeep(
@@ -145,17 +204,17 @@ function shouldTakeDiscard(view: PlayerView): boolean {
     const actions = generateTableActions(augmented);
     if (actions.some((a) => actionUsesCard(a, top.id))) return true;
   }
-  const topKeep = keepValue(top, augmented.hand, augmented, objective);
+  const context = buildKeepContext(augmented.hand, augmented, objective);
+  const topKeep = keepValue(top, augmented.hand, augmented, objective, context);
   let minKeep = Infinity;
   for (const card of view.hand) {
-    const keep = keepValue(card, augmented.hand, augmented, objective);
+    const keep = keepValue(card, augmented.hand, augmented, objective, context);
     if (keep < minKeep) minKeep = keep;
   }
   return topKeep > minKeep;
 }
 
 function actionUsesCard(action: Action, cardId: string): boolean {
-  if (action.type === 'meld') return action.combo.cardIds.includes(cardId);
   if (action.type === 'addCards') return action.cardIds.includes(cardId);
   if (action.type === 'replaceJoker') return action.cardId === cardId;
   return false;
@@ -168,9 +227,10 @@ function chooseDiscardByKeep(
 ): Card {
   const cards = legalDiscardCards(view);
   const objective = getObjective(view.config.preset, view.roundIndex);
+  const context = buildKeepContext(view.hand, view, objective);
   const scored = cards.map((card) => ({
     card,
-    keep: keepValue(card, view.hand, view, objective),
+    keep: keepValue(card, view.hand, view, objective, context),
   }));
   scored.sort(compareKeep);
   if (randomAmongWorst) {
@@ -184,7 +244,6 @@ function chooseDiscardByKeep(
 }
 
 function actionCardCount(action: Action): number {
-  if (action.type === 'meld') return action.combo.cardIds.length;
   if (action.type === 'addCards') return action.cardIds.length;
   if (action.type === 'replaceJoker') return 1;
   return 0;
@@ -286,9 +345,10 @@ function chooseDiscardHard(view: PlayerView, events: readonly GameEvent[]): Card
   const cards = legalDiscardCards(view);
   const objective = getObjective(view.config.preset, view.roundIndex);
   const history = analyzeEvents(events);
+  const context = buildKeepContext(view.hand, view, objective);
   const scored = cards.map((card) => ({
     card,
-    keep: keepValue(card, view.hand, view, objective),
+    keep: keepValue(card, view.hand, view, objective, context),
     danger: cardDanger(card, view, history),
   }));
   scored.sort((a, b) => a.keep - b.keep || a.danger - b.danger || compareKeep(a, b));

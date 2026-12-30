@@ -3,7 +3,6 @@ import {
   addStraightEnds,
   botSeatNumber,
   buildGoDownCombos,
-  buildMeldCombo,
   getObjectiveForRound,
   jokerEndsForStraight,
   jokerPlacementEnds,
@@ -88,27 +87,6 @@ describe('client game helpers', () => {
     ]);
     const royalWithJoker = [...royal.slice(0, 12), joker('j1')];
     expect(buildGoDownCombos(royalWithJoker, { kind: 'royalStraight' }, false)).toBeNull();
-  });
-
-  it('builds a meld set or straight from arbitrary selection order', () => {
-    const set = [card('s4', 4, 'spades'), card('d4', 4, 'diamonds'), joker('j1')];
-    expect(buildMeldCombo(set, false)).toEqual({
-      kind: 'set',
-      cardIds: ['s4', 'd4', 'j1'],
-    });
-
-    const straight = [
-      card('h8', 8, 'hearts'),
-      card('h6', 6, 'hearts'),
-      card('h5', 5, 'hearts'),
-      joker('j1'),
-    ];
-    expect(buildMeldCombo(straight, false)).toEqual({
-      kind: 'straight',
-      start: 5,
-      cardIds: ['h5', 'h6', 'j1', 'h8'],
-    });
-    expect(buildMeldCombo([card('h5', 5, 'hearts'), card('s6', 6, 'spades')], false)).toBeNull();
   });
 
   it('finds free joker placement ends', () => {

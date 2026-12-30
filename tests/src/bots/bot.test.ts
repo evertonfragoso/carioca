@@ -285,4 +285,15 @@ describe('seeded full games', () => {
       expect(state.status).toBe('gameOver');
     }
   });
+
+  it('finishes 30 seeded fast games with 2 and 4 players for every level', () => {
+    for (const level of levels) {
+      for (const players of [2, 4]) {
+        for (let seed = 1; seed <= 30; seed++) {
+          const { state } = simulateGame(level, players, 'fast', seed, 50000);
+          expect(state.status).toBe('gameOver');
+        }
+      }
+    }
+  }, 30000);
 });

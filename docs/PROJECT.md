@@ -29,7 +29,7 @@ Order of work:
 3. Game engine: done and reviewed; open findings are in `HANDOFF.md`.
 4. Bots: done. Multiplayer server: written, not yet working; see `HANDOFF.md`.
 5. Player-facing interface.
-6. End-to-end integration and quality assurance.
+6. End-to-end integration and quality assurance: done. Deployed at https://carioca-8dj.pages.dev/.
 
 Accounts are not part of the first release.
 
