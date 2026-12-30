@@ -14,6 +14,15 @@ export default {
     }
 
     if (url.pathname === '/rooms' && request.method === 'POST') {
+      const clientIp =
+        request.headers.get('CF-Connecting-IP') ||
+        request.headers.get('X-Carioca-Client-IP') ||
+        'unknown';
+      const { success } = await env.ROOM_RATE_LIMIT.limit({ key: clientIp });
+      if (!success) {
+        return Response.json({ error: 'rateLimited' }, { status: 429, headers: { 'Retry-After': '60' } });
+      }
+
       const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       for (let attempt = 0; attempt < 5; attempt++) {
         const bytes = new Uint8Array(6);

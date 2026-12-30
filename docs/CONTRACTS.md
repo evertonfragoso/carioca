@@ -1,6 +1,6 @@
 # Carioca - Engine Contracts
 
-**Status:** Approved (D-022), amended by D-023, D-027, D-030 to D-034 and D-038. `RULES.md` wins over this file.
+**Status:** Approved (D-022), amended by D-023, D-027, D-030 to D-034, D-038 and D-049. `RULES.md` wins over this file.
 
 ## 1. Modules and ownership
 
@@ -199,6 +199,7 @@ export type ServerMessage =
 
 // HTTP (D-031): POST /rooms -> { code }, GET /rooms -> RoomList.
 // A room socket is /rooms/:code/ws; createRoom is valid once, on a freshly issued code.
+// Rate limit (D-049): POST /rooms -> 429, header Retry-After: 60, body { "error": "rateLimited" }.
 export interface RoomList {
   rooms: { code: string; players: number; joinable: boolean }[];
 }

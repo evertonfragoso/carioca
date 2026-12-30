@@ -37,7 +37,16 @@ export interface DurableObjectNamespace {
   get(id: unknown): DurableObjectStub;
 }
 
+export interface RateLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+export interface Fetcher {
+  fetch(input: Request | string, init?: RequestInit): Promise<Response>;
+}
+
 export interface Env {
   ROOM_DO: DurableObjectNamespace;
   LOBBY_DO: DurableObjectNamespace;
+  ROOM_RATE_LIMIT: RateLimiter;
 }

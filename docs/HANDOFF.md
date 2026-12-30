@@ -1,65 +1,96 @@
 # HANDOFF
 
 ## Task
-Prompt 17: server review fixes.
+Prompt 22: deployment.
 
 ## Status
-Completed
+Completed locally. Not committed, pushed, or deployed.
 
 ## Outcome
-- Fixed Prompt 16 review findings 1-6:
-  - Closing an old socket no longer disconnects a live duplicate socket for the same player.
-  - Every `updateLobby()` call is the last statement in its method, so a delayed lobby call cannot overwrite newer state.
-  - Socket attachment is written when `joined` is sent, before any lobby await, so closing during a join disconnects the seat.
-  - `createRoom` and `joinRoom` reject a socket that already has a player with `invalidAction`.
-  - Turn deadlines persist in the room snapshot as `{ turnNumber, atMs }`; other reconnects and table plays keep the deadline, while a player resuming after an active-player disconnect pause gets a full limit (D-033).
-  - `POST /rooms` marks the generated code as issued in its `RoomDO`; `createRoom` requires that mark and duplicate issue returns `409`.
-- Applied D-034: a room whose game is over is delisted from the public list.
-- Added `tests/src/server/room-do.test.ts` with fake sockets, SQL storage, alarm timers, and a delayed lobby.
-- `verify-wrangler.mjs` prints `wrangler dev` stdout/stderr when any `WRANGLER_LOGS` value is set.
-- Added focused tests for every finding and for D-033/D-034. Findings 1-4 and 6 were reproduced with failing tests before their fixes.
+- Added Cloudflare deployment configuration:
+  - `wrangler.toml` is now the Pages project config (`name = "carioca"`,
+    `pages_build_output_dir = "dist"`, local `WORKER` service binding).
+  - `wrangler.worker.toml` holds the Worker config (`carioca-server`, Durable
+    Objects, SQLite migrations, and the `ROOM_RATE_LIMIT` binding).
+  - `npm run dev:server` and local verification scripts use `wrangler.worker.toml`.
+- Added `functions/rooms/[[path]].ts` to forward `/rooms` HTTP and WebSocket
+  requests to the Worker through the `WORKER` service binding. It preserves the
+  real client IP in `X-Carioca-Client-IP` for HTTP requests.
+- Added room creation rate limiting in the Worker: 5 `POST /rooms` requests per
+  60 seconds per client IP using the Cloudflare rate limiting binding. Requests
+  over the limit return `429` with `Retry-After: 60` and
+  `{ "error": "rateLimited" }`.
+- Client maps `429` from `POST /rooms` to Chilean Spanish:
+  `Demasiadas salas creadas. Espera un minuto e intenta de nuevo.`
+- Added `.github/workflows/deploy.yml`: on push to `master`, runs `npm ci`, type
+  check, unit tests, build, browser tests, then deploys the Worker and then Pages.
+  Cloudflare credentials are passed only to the deploy steps from GitHub secrets.
+- Documented owner setup, API token permissions, GitHub secrets, rollback, and
+  what only a real deploy can verify in `README.md`.
+- Added tests for Worker rate limiting, the Pages Function, and the client
+  rate-limit message. Added `tests/src/server/verify-pages.mjs` for local
+  Wrangler Pages forwarding checks.
 
 ## Files changed
-- `src/server/room-core.ts` — lobby await ordering, duplicate action rejection, turn deadline persistence, D-033, D-034.
-- `src/server/room-do.ts` — attachment set on `joined`, old-socket close guard, issued-code endpoint, awaited alarm.
-- `src/server/storage.ts` — issued-code methods and persisted `turnDeadline`.
-- `src/server/worker.ts` — reserves room codes through `RoomDO`.
-- `tests/src/server/room-do.test.ts` — new RoomDO socket, alarm, delayed-lobby, and issued-code tests.
-- `tests/src/server/server.test.ts` — timer, restart, and game-over delisting tests.
-- `tests/src/server/verify-wrangler.mjs` — opt-in `WRANGLER_LOGS` logging.
-- `docs/HANDOFF.md` — this handoff.
+- `wrangler.toml`, `wrangler.worker.toml`, `package.json`, `tsconfig.json`
+- `.github/workflows/deploy.yml`
+- `functions/rooms/[[path]].ts`
+- `README.md`
+- `src/server/cf-types.ts`, `src/server/worker.ts`
+- `src/client/App.tsx`, `src/client/api.ts`, `src/client/i18n/es-CL.ts`
+- `tests/e2e/shell.spec.ts`
+- `tests/functions/rooms.test.ts`
+- `tests/src/server/worker.test.ts`
+- `tests/src/server/lobby-do.test.ts`
+- `tests/src/server/verify-wrangler.mjs`
+- `tests/src/server/verify-pages.mjs`
+- `docs/HANDOFF.md`
 
 ## Tests and checks
 | Check | Command | Result |
 |---|---|---|
 | Type check | `npm run typecheck` | Pass |
-| Unit tests | `npm test` | Pass (4 files, 80 tests) |
-| Live integration | `node tests/src/server/verify-wrangler.mjs` | Pass: room `PV9ANU`, round 1 ended, round 2 restored after `wrangler dev` restart, reconnect with token succeeded |
-| Live logs check | `WRANGLER_LOGS=1 node tests/src/server/verify-wrangler.mjs` | Pass: room `PPU47C`, wrangler logs printed, exit 0 |
+| Unit tests | `npm test` | Pass (9 files, 112 tests) |
+| Build | `npm run build` | Pass |
+| Browser tests | `npm run test:e2e` | Pass (11 tests, 21.2s) |
+| Worker live integration | `node tests/src/server/verify-wrangler.mjs` | Pass: room `YXK2FV`, round 1 ended, round 2 restored after restart, reconnect succeeded |
+| Pages local forwarding | `node tests/src/server/verify-pages.mjs` | Pass: rate limit enforced per client IP through Pages, different IP allowed, WebSocket game start succeeded |
+| Worker dry-run deploy | `npx wrangler deploy -c wrangler.worker.toml --dry-run` | Pass: valid bundle and bindings |
+| Pages Functions build | `npx wrangler pages functions build --outfile /tmp/opencode/pages-functions.js` | Pass |
+
+## Contract status
+`docs/CONTRACTS.md` section 8 now documents D-049: rate-limited `POST /rooms`
+returns `429` with `Retry-After: 60` and `{ "error": "rateLimited" }`. This
+matches the Worker and client implementation; no further contract change needed.
 
 ## Owner review notes
-- `RoomService.handleMessage` is async because lobby updates must finish after all state changes.
-- `maybeRunBots` keeps its `100_000`-action safety cap with a `shortcut:` comment.
-- The verification script uses port `8790` because `8787` is occupied by another local process.
-- No new dependencies. Not deployed. No commit or push performed.
+- Changes to `src/client/` were required for the rate-limit message; no other
+  client behavior or local development flow changed.
+- The production Pages service binding `WORKER → carioca-server` must be added in
+  the Cloudflare Pages dashboard once; the root `wrangler.toml` binding supports
+  local `wrangler pages dev`. `README.md` documents this with the rest of the
+  one-time setup.
+- `wrangler.worker.toml` must be used for Worker commands; `npm run dev:server`
+  already does this.
+- No new dependencies. No deploy, commit, or push performed.
+
+## What only a real deploy can verify
+- Production Pages → Worker service binding and the `pages.dev` / `workers.dev`
+  addresses.
+- The real `CF-Connecting-IP` value received through Pages in production.
+- GitHub secrets and the GitHub Actions deploy steps.
+- Cloudflare production Durable Object hibernation and CPU limits.
 
 ## Still open / not checked
-- Cloudflare production hibernation wake-up path and bot CPU time against Worker limits were not exercised locally.
-- The live script does not run a full game to `gameOver`; D-034 is covered by unit tests.
-- Live verification covers real WebSockets, round transition, restart, and token reconnect only.
-- O-012: turn timer can be reset by reconnecting. Postponed by owner.
-- In a sandbox run, `verify-wrangler.mjs` printed PASS but had not exited after 150 s.
+- Production deployment, custom domain, monitoring (O-010).
+- O-012: turn timer can be reset by reconnecting.
 
-## Release blockers (at fd4311c)
-Prompts 21 and 9 and the review fixes are done; type check, 106 unit tests and build pass.
-The owner played a full fast game on phone and PC.
-- `wrangler.toml` has no static assets, so a deploy would publish the server without the web client.
+## Remaining work / recommended next step
+Owner one-time Cloudflare and GitHub setup, then push to `master` and verify the
+first deployed game.
 
-## Still open
-- Security headers are not configured; the reconnect token is in `localStorage`.
-- No rate limit on room creation.
-- Production Durable Object hibernation and CPU limits are untested.
-- O-012: turn timer reset.
+## Repository state
+- Branch: `master`, ahead of `origin/master` by 1 commit.
+- Working tree: uncommitted Prompt 22 changes only.
 
-## Recommended next task
-Prompt 22 (deployment). Then the owner's one-time setup and first release.
+Suggested commit message: `feat(deploy): add Cloudflare Pages, Worker, and CI deployment`

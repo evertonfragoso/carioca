@@ -2,6 +2,7 @@ import type { RoomList } from '../shared/types.js';
 
 export async function createRoomCode(): Promise<string> {
   const response = await fetch('/rooms', { method: 'POST' });
+  if (response.status === 429) throw new Error('rateLimited');
   if (!response.ok) throw new Error('createRoomFailed');
   const body = (await response.json()) as { code?: unknown };
   if (typeof body.code !== 'string' || body.code.length === 0) throw new Error('createRoomFailed');

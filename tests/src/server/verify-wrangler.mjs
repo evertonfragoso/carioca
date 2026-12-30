@@ -13,7 +13,17 @@ const SHOW_WRANGLER_LOGS = Boolean(process.env.WRANGLER_LOGS);
 function startWrangler() {
   const child = spawn(
     'npx',
-    ['wrangler', 'dev', '--port', String(PORT), '--persist-to', PERSIST_DIR, '--show-interactive-dev-session=false'],
+    [
+      'wrangler',
+      'dev',
+      '-c',
+      'wrangler.worker.toml',
+      '--port',
+      String(PORT),
+      '--persist-to',
+      PERSIST_DIR,
+      '--show-interactive-dev-session=false',
+    ],
     { stdio: ['ignore', 'pipe', 'pipe'], detached: true },
   );
   child.stdout.on('data', (chunk) => {

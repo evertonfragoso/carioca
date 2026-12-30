@@ -132,6 +132,9 @@ describe('worker public routes and LobbyDO isolation', () => {
           },
         }),
       },
+      ROOM_RATE_LIMIT: {
+        limit: async () => ({ success: true }),
+      },
     } as unknown as Env;
 
     const created = await worker.fetch(new Request('https://example/rooms', { method: 'POST' }), env);

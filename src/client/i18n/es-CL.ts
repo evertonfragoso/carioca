@@ -221,8 +221,9 @@ export const esCL = {
     staleVersion: 'El estado de la partida cambió. Intenta de nuevo.',
     connection: 'No se pudo conectar con el servidor.',
     roomsLoad: 'No se pudieron cargar las salas públicas.',
+    rateLimited: 'Demasiadas salas creadas. Espera un minuto e intenta de nuevo.',
     generic: 'Ocurrió un error inesperado.',
-  } satisfies Record<ServerErrorCode | 'connection' | 'roomsLoad' | 'generic', string>,
+  } satisfies Record<ServerErrorCode | 'connection' | 'roomsLoad' | 'rateLimited' | 'generic', string>,
 };
 
 export function errorMessage(code: string): string {

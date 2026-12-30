@@ -257,9 +257,13 @@ export function App() {
     try {
       const code = await createRoomCode();
       connect(code, clean, { type: 'createRoom', nickname: clean, isPublic, config }, false);
-    } catch {
+    } catch (error) {
       setStatus('idle');
-      setError(esCL.errors.connection);
+      setError(
+        error instanceof Error && error.message === 'rateLimited'
+          ? esCL.errors.rateLimited
+          : esCL.errors.connection,
+      );
     }
   }
 

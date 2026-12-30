@@ -88,6 +88,8 @@ test.beforeAll(async () => {
     [
       'wrangler',
       'dev',
+      '-c',
+      'wrangler.worker.toml',
       '--port',
       String(apiPort),
       '--persist-to',
@@ -507,6 +509,26 @@ test('fits a narrow phone viewport and supports touch taps', async ({ page }) =>
   expect(box).not.toBeNull();
   await page.touchscreen.tap(box!.x + box!.width / 2, box!.y + box!.height / 2);
   await expect(handCard).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('shows a Chilean Spanish message when room creation is rate limited', async ({ page }) => {
+  await page.route('**/rooms', (route) => {
+    if (route.request().method() === 'POST') {
+      return route.fulfill({
+        status: 429,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'rateLimited' }),
+      });
+    }
+    return route.continue();
+  });
+  await page.goto(webUrl);
+  await page.getByLabel('Apodo').fill('Ana');
+  await page.getByRole('button', { name: 'Crear sala' }).click();
+
+  await expect(page.getByRole('alert')).toHaveText(
+    'Demasiadas salas creadas. Espera un minuto e intenta de nuevo.',
+  );
 });
 
 test('clears a saved session when the room no longer exists', async ({ page }) => {
