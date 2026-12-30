@@ -64,6 +64,9 @@ returns `429` with `Retry-After: 60` and `{ "error": "rateLimited" }`. This
 matches the Worker and client implementation; no further contract change needed.
 
 ## Owner review notes
+- GitHub Actions checkout failure (`couldn't find remote ref <sha>`) fixed by
+  setting `fetch-depth: 0` on `actions/checkout@v4`, so it fetches branch refs
+  instead of the raw commit SHA. Only a new push or rerun can verify the workflow.
 - Changes to `src/client/` were required for the rate-limit message; no other
   client behavior or local development flow changed.
 - The production Pages service binding `WORKER → carioca-server` must be added in
