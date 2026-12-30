@@ -42,9 +42,37 @@ function validStraightStart(start: Rank, wrap: boolean, length: number): boolean
   return true;
 }
 
+export type JokerEnd = 'low' | 'high';
+export type JokerEndChoices = Readonly<Record<string, JokerEnd>>;
+
+export function straightCardKey(cards: readonly Card[]): string {
+  return cards
+    .map((card) => card.id)
+    .sort()
+    .join(',');
+}
+
 interface StraightResult {
   start: Rank;
   cards: Card[];
+}
+
+function jokerEndOf(result: StraightResult): JokerEnd | null {
+  const index = result.cards.findIndex((card) => card.joker);
+  if (index === -1) return null;
+  if (index === 0) return 'low';
+  if (index === result.cards.length - 1) return 'high';
+  return null;
+}
+
+function filterByJokerChoice(
+  results: StraightResult[],
+  cards: readonly Card[],
+  jokerEnds: JokerEndChoices,
+): StraightResult[] {
+  const choice = jokerEnds[straightCardKey(cards)];
+  if (!choice) return results;
+  return results.filter((result) => jokerEndOf(result) === choice);
 }
 
 interface StraightOptions {
@@ -241,23 +269,27 @@ function buildStraightCandidates(
   cards: readonly Card[],
   wrap: boolean,
   length: number,
-  jokerEnd?: 'low' | 'high',
+  jokerEnds: JokerEndChoices,
 ): NewCombo[] {
   const out: NewCombo[] = [];
+  const seen = new Set<string>();
   for (const indexes of chooseIndexes(cards, length)) {
     const selected = indexes.map((i) => cards[i]);
-    const straight = findStraight(selected, wrap, {
-      allowJoker: true,
-      anySuit: false,
-      exactLength: length,
-      jokerEnd,
-    });
-    if (straight) {
-      out.push({
-        kind: 'straight',
-        cardIds: straight.cards.map((c) => c.id),
-        start: straight.start,
-      });
+    const results = filterByJokerChoice(
+      findStraightOptions(selected, wrap, {
+        allowJoker: true,
+        anySuit: false,
+        exactLength: length,
+      }),
+      selected,
+      jokerEnds,
+    );
+    for (const straight of results) {
+      const cardIds = straight.cards.map((c) => c.id);
+      const key = `${straight.start}:${cardIds.join(',')}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ kind: 'straight', cardIds, start: straight.start });
     }
   }
   return out;
@@ -267,15 +299,19 @@ export function buildGoDownCombos(
   cards: readonly Card[],
   objective: Objective,
   wrap: boolean,
-  jokerEnd?: 'low' | 'high',
+  jokerEnds: JokerEndChoices = {},
 ): NewCombo[] | null {
   if (objective.kind === 'dirtyStraight') {
-    const straight = findStraight(cards, wrap, {
-      allowJoker: true,
-      anySuit: true,
-      exactLength: 13,
-      jokerEnd,
-    });
+    const straights = filterByJokerChoice(
+      findStraightOptions(cards, wrap, {
+        allowJoker: true,
+        anySuit: true,
+        exactLength: 13,
+      }),
+      cards,
+      jokerEnds,
+    );
+    const straight = straights[0];
     return straight
       ? [{ kind: 'straight', cardIds: straight.cards.map((c) => c.id), start: straight.start }]
       : null;
@@ -295,7 +331,7 @@ export function buildGoDownCombos(
   if (cards.length !== neededCards) return null;
 
   const sets = buildSetCandidates(cards);
-  const straights = buildStraightCandidates(cards, wrap, 4, jokerEnd);
+  const straights = buildStraightCandidates(cards, wrap, 4, jokerEnds);
   const chosen: NewCombo[] = [];
   const used = new Set<CardId>();
 

@@ -178,6 +178,8 @@ export const esCL = {
     comboStraight: 'Escala',
     comboDirtyStraight: 'Escala sucia',
     jokerSwapPrompt: '¿En qué extremo quieres poner el comodín?',
+    jokerStraightPrompt: '¿En qué extremo quieres poner el comodín en esta escala?',
+    straightCards: (names: string[]) => `Escala: ${names.join(', ')}`,
     addCardsEndPrompt: '¿En qué extremo quieres agregar las cartas?',
     addToComboLabel: (label: string) => `Agregar cartas seleccionadas a ${label.toLowerCase()}`,
     leaveConfirm: '¿Salir de la partida? La sala no te esperará.',
