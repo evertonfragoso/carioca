@@ -53,3 +53,7 @@ change needed. `RULES.md` 5.3 and `DECISIONS.md` D-050 match the implementation.
 - Production deployment and O-010/O-012 remain as listed in prior handoffs.
 
 Suggested commit message: `feat(game): remove meld action and fix bot hoarding`
+
+## Open bug: going down with jokers (found in play, reproduced at 70f6eca)
+`buildGoDownCombos` applies the chosen joker end to every straight, so a straight with a joker in the
+middle is rejected and going down fails. Fix: Prompt 24.

@@ -339,3 +339,23 @@ Scope: `src/engine/`, `src/bots/`, `src/shared/`, `src/server/`, `src/client/`, 
 Done when type check, unit tests, build and browser tests pass. Update `HANDOFF.md`.
 
 Never commit or push. Stop and report any missing rule or contract.
+
+## Prompt 24 — Joker choice per combination
+
+Read the documents listed in `AGENT_GUIDELINES.md` section 1.
+
+Scope: `src/client/`, `tests/src/client/`, `tests/e2e/`.
+
+Bug: the chosen joker end is applied to every straight (`buildGoDownCombos` in `src/client/game.ts`).
+
+- Regression test first. `fast` round 8, wrap off, select: 6-7-8-9 hearts, 2-4-5 diamonds,
+  7-8-9 clubs and 2 jokers. Going down must work with either club joker end.
+- Ask for the joker end only for each straight where both ends are valid, one at a time,
+  showing that straight's cards (D-051). Other straights keep their joker where it is.
+- Cancel sends nothing and keeps the selection.
+- Cover two ambiguous straights with different choices.
+- Text in `es-CL.ts`. No server or contract changes. No new dependencies. Do not deploy.
+
+Done when type check, unit tests, build and browser tests pass. Update `HANDOFF.md`.
+
+Never commit or push. Stop and report any missing rule or contract.

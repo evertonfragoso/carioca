@@ -237,6 +237,11 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 **Decision:** A player lays down combinations only once, when going down. Later turns only allow adding cards to table combinations and replacing jokers.
 **Consequences:** Removes the `meld` action. Supersedes the new-combinations parts of D-014 and D-023.
 
+### D-051 — Joker end is chosen per combination
+**Status:** Accepted
+**Decision:** Going down stays a single step. When a straight's joker could go at either end, the player is asked for that straight only.
+**Consequences:** One straight's choice never restricts another. No server or contract change.
+
 ## Open decisions
 
 - **O-010 Operations:** monitoring, and a custom domain later.
