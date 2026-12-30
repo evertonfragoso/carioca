@@ -429,6 +429,143 @@ test('swaps a joker in a table straight by dragging a real card onto it', async 
   });
 });
 
+test('lets the player choose either club joker end when going down', async ({ page }) => {
+  const hand = [
+    card('h6', 6, 'hearts'),
+    card('h7', 7, 'hearts'),
+    card('h8', 8, 'hearts'),
+    card('h9', 9, 'hearts'),
+    card('d2', 2, 'diamonds'),
+    joker('j1'),
+    card('d4', 4, 'diamonds'),
+    card('d5', 5, 'diamonds'),
+    card('c7', 7, 'clubs'),
+    card('c8', 8, 'clubs'),
+    card('c9', 9, 'clubs'),
+    joker('j2'),
+  ];
+  const view: PlayerView = {
+    ...mockView(hand, []),
+    roundIndex: 7,
+    players: [
+      { id: 'p0', handCount: hand.length, wentDown: false, score: 0 },
+      { id: 'p1', handCount: 12, wentDown: false, score: 0 },
+    ],
+    turn: { playerId: 'p0', number: 3, phase: 'play', takenCardId: null },
+  };
+  const received = await openMockGame(page, mockRoom(), view);
+  for (const item of hand) {
+    await page.locator(`[data-hand-card="${item.id}"]`).click();
+  }
+  await page.getByRole('button', { name: 'Bajar combinaciones' }).click();
+
+  const prompt = page.getByRole('dialog', {
+    name: '¿En qué extremo quieres poner el comodín en esta escala?',
+  });
+  await expect(prompt).toBeVisible();
+  await expect(prompt.locator('.joker-prompt-cards .playing-card')).toHaveCount(4);
+  await expect(
+    prompt.getByRole('group', { name: /7 de tréboles.*8 de tréboles.*9 de tréboles/ }),
+  ).toBeVisible();
+
+  await prompt.getByRole('button', { name: 'Extremo derecho' }).click();
+  await expect
+    .poll(() => received.filter((message) => message.type === 'action').length)
+    .toBe(1);
+  expect(received.filter((message) => message.type === 'action')[0]).toEqual({
+    type: 'action',
+    version: 1,
+    action: {
+      type: 'goDown',
+      combos: [
+        { kind: 'straight', cardIds: ['h6', 'h7', 'h8', 'h9'], start: 6 },
+        { kind: 'straight', cardIds: ['d2', 'j1', 'd4', 'd5'], start: 2 },
+        { kind: 'straight', cardIds: ['c7', 'c8', 'c9', 'j2'], start: 7 },
+      ],
+    },
+  });
+
+  await page.getByRole('button', { name: 'Bajar combinaciones' }).click();
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole('button', { name: 'Extremo izquierdo' }).click();
+  await expect
+    .poll(() => received.filter((message) => message.type === 'action').length)
+    .toBe(2);
+  expect(received.filter((message) => message.type === 'action')[1]).toEqual({
+    type: 'action',
+    version: 1,
+    action: {
+      type: 'goDown',
+      combos: [
+        { kind: 'straight', cardIds: ['h6', 'h7', 'h8', 'h9'], start: 6 },
+        { kind: 'straight', cardIds: ['d2', 'j1', 'd4', 'd5'], start: 2 },
+        { kind: 'straight', cardIds: ['j2', 'c7', 'c8', 'c9'], start: 6 },
+      ],
+    },
+  });
+});
+
+test('asks for each ambiguous straight joker end separately and cancel keeps selection', async ({
+  page,
+}) => {
+  const hand = [
+    card('s7', 7, 'spades'),
+    card('s8', 8, 'spades'),
+    card('s9', 9, 'spades'),
+    joker('j1'),
+    card('h7', 7, 'hearts'),
+    card('h8', 8, 'hearts'),
+    card('h9', 9, 'hearts'),
+    joker('j2'),
+  ];
+  const view: PlayerView = {
+    ...mockView(hand, []),
+    roundIndex: 2,
+    players: [
+      { id: 'p0', handCount: hand.length, wentDown: false, score: 0 },
+      { id: 'p1', handCount: 12, wentDown: false, score: 0 },
+    ],
+    turn: { playerId: 'p0', number: 3, phase: 'play', takenCardId: null },
+  };
+  const received = await openMockGame(page, mockRoom(), view);
+  for (const item of hand) {
+    await page.locator(`[data-hand-card="${item.id}"]`).click();
+  }
+  await expect(page.getByText('8 cartas seleccionadas')).toBeVisible();
+  await page.getByRole('button', { name: 'Bajar combinaciones' }).click();
+
+  const prompt = page.getByRole('dialog', {
+    name: '¿En qué extremo quieres poner el comodín en esta escala?',
+  });
+  await expect(prompt).toBeVisible();
+  await expect(prompt.getByRole('group', { name: /espadas/ })).toBeVisible();
+  await prompt.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(prompt).toBeHidden();
+  await page.waitForTimeout(150);
+  expect(received.filter((message) => message.type === 'action')).toHaveLength(0);
+  await expect(page.getByText('8 cartas seleccionadas')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Bajar combinaciones' }).click();
+  await expect(prompt.getByRole('group', { name: /espadas/ })).toBeVisible();
+  await prompt.getByRole('button', { name: 'Extremo izquierdo' }).click();
+  await expect(prompt.getByRole('group', { name: /corazones/ })).toBeVisible();
+  await prompt.getByRole('button', { name: 'Extremo derecho' }).click();
+  await expect
+    .poll(() => received.filter((message) => message.type === 'action').length)
+    .toBe(1);
+  expect(received.find((message) => message.type === 'action')).toEqual({
+    type: 'action',
+    version: 1,
+    action: {
+      type: 'goDown',
+      combos: [
+        { kind: 'straight', cardIds: ['j1', 's7', 's8', 's9'], start: 6 },
+        { kind: 'straight', cardIds: ['h7', 'h8', 'h9', 'j2'], start: 7 },
+      ],
+    },
+  });
+});
+
 test('lets the host choose the replacement bot level', async ({ page }) => {
   const received = await openMockGame(
     page,

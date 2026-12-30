@@ -25,6 +25,9 @@ import {
   jokerEndsForStraight,
   jokerPlacementEnds,
   sortHand,
+  straightCardKey,
+  type JokerEnd,
+  type JokerEndChoices,
 } from './game.js';
 import { esCL } from './i18n/es-CL.js';
 
@@ -39,10 +42,20 @@ interface GameScreenProps {
   onReplaceWithBot: (playerId: string, level: BotLevel) => void;
 }
 
+interface GoDownPrompt {
+  key: string;
+  cards: Card[];
+}
+
 type PendingEnd =
   | { kind: 'joker'; comboId: string; cardId: CardId }
   | { kind: 'add'; comboId: string; cardIds: CardId[] }
-  | { kind: 'goDown' };
+  | {
+      kind: 'goDown';
+      choices: JokerEndChoices;
+      prompts: GoDownPrompt[];
+      index: number;
+    };
 
 interface DragStart {
   pointerId: number;
@@ -173,58 +186,84 @@ export function GameScreen({
     setSelectionHint(null);
   }
 
-  function comboIsAmbiguous(combo: NewCombo, anySuit: boolean, exactLength?: number): boolean {
-    if (combo.kind !== 'straight') return false;
+  function goDownJokerPrompts(combos: NewCombo[]): GoDownPrompt[] {
+    if (!objective) return [];
+    const anySuit = objective.kind === 'dirtyStraight';
+    const exactLength =
+      objective.kind === 'combos' ? 4 : objective.kind === 'dirtyStraight' ? 13 : undefined;
     const byId = new Map(selectedCards.map((card) => [card.id, card]));
-    const cards = combo.cardIds
-      .map((id) => byId.get(id))
-      .filter((card): card is Card => card !== undefined);
-    return jokerEndsForStraight(cards, view.config.wrap, anySuit, exactLength).length === 2;
+    const prompts: GoDownPrompt[] = [];
+    for (const combo of combos) {
+      if (combo.kind !== 'straight') continue;
+      const cards = combo.cardIds
+        .map((id) => byId.get(id))
+        .filter((card): card is Card => card !== undefined);
+      if (jokerEndsForStraight(cards, view.config.wrap, anySuit, exactLength).length !== 2) {
+        continue;
+      }
+      prompts.push({ key: straightCardKey(cards), cards });
+    }
+    return prompts;
   }
 
-  function handleGoDown(end?: 'low' | 'high'): void {
+  function handleGoDown(): void {
     if (!objective) return;
-    const combos = buildGoDownCombos(selectedCards, objective, view.config.wrap, end);
+    const combos = buildGoDownCombos(selectedCards, objective, view.config.wrap);
     if (!combos) {
       setPendingEnd(null);
       setSelectionHint(esCL.game.invalidSelectionGoDown);
       return;
     }
-    if (!end) {
-      const anySuit = objective.kind === 'dirtyStraight';
-      const exactLength =
-        objective.kind === 'combos' ? 4 : objective.kind === 'dirtyStraight' ? 13 : undefined;
-      if (combos.some((combo) => comboIsAmbiguous(combo, anySuit, exactLength))) {
-        setPendingEnd({ kind: 'goDown' });
-        return;
-      }
+    const prompts = goDownJokerPrompts(combos);
+    if (prompts.length > 0) {
+      setPendingEnd({ kind: 'goDown', choices: {}, prompts, index: 0 });
+      setSelectionHint(null);
+      return;
     }
     setPendingEnd(null);
     setSelectionHint(null);
     onAction({ type: 'goDown', combos });
   }
 
-  function resolveEnd(end: 'low' | 'high'): void {
+  function resolveEnd(end: JokerEnd): void {
     const pending = pendingEnd;
     if (!pending) return;
-    setPendingEnd(null);
     if (pending.kind === 'joker') {
+      setPendingEnd(null);
       onAction({
         type: 'replaceJoker',
         comboId: pending.comboId,
         cardId: pending.cardId,
         end,
       });
-    } else if (pending.kind === 'add') {
+      return;
+    }
+    if (pending.kind === 'add') {
+      setPendingEnd(null);
       onAction({
         type: 'addCards',
         comboId: pending.comboId,
         cardIds: pending.cardIds,
         end,
       });
-    } else {
-      handleGoDown(end);
+      return;
     }
+    const prompt = pending.prompts[pending.index];
+    const choices: JokerEndChoices = { ...pending.choices, [prompt.key]: end };
+    const nextIndex = pending.index + 1;
+    if (nextIndex < pending.prompts.length) {
+      setPendingEnd({ ...pending, choices, index: nextIndex });
+      return;
+    }
+    setPendingEnd(null);
+    if (!objective) return;
+    const combos = buildGoDownCombos(selectedCards, objective, view.config.wrap, choices);
+    if (!combos) {
+      setSelectionHint(esCL.game.invalidSelectionGoDown);
+      return;
+    }
+    setSelectionHint(null);
+    onAction({ type: 'goDown', combos });
   }
 
   function handleAddToCombo(combo: Combination, cardIds: CardId[]): void {
@@ -485,6 +524,14 @@ export function GameScreen({
   }
 
   const countdownSeconds = remainingMs === null ? null : Math.max(0, Math.ceil(remainingMs / 1000));
+  const goDownPrompt =
+    pendingEnd?.kind === 'goDown' ? pendingEnd.prompts[pendingEnd.index] : null;
+  const endPromptLabel =
+    pendingEnd?.kind === 'add'
+      ? esCL.game.addCardsEndPrompt
+      : pendingEnd?.kind === 'goDown'
+        ? esCL.game.jokerStraightPrompt
+        : esCL.game.jokerSwapPrompt;
 
   return (
     <main className="screens game-screen">
@@ -613,20 +660,28 @@ export function GameScreen({
         )}
 
         {pendingEnd && (
-          <div
-            className="end-prompt"
-            role="dialog"
-            aria-label={
-              pendingEnd.kind === 'add'
-                ? esCL.game.addCardsEndPrompt
-                : esCL.game.jokerSwapPrompt
-            }
-          >
-            <p>
-              {pendingEnd.kind === 'add'
-                ? esCL.game.addCardsEndPrompt
-                : esCL.game.jokerSwapPrompt}
-            </p>
+          <div className="end-prompt" role="dialog" aria-label={endPromptLabel}>
+            <p>{endPromptLabel}</p>
+            {goDownPrompt && (
+              <div
+                className="joker-prompt-cards"
+                role="group"
+                aria-label={esCL.game.straightCards(
+                  goDownPrompt.cards.map((card) => esCL.cards.cardName(card)),
+                )}
+              >
+                {goDownPrompt.cards.map((card) => (
+                  <div
+                    key={card.id}
+                    className="playing-card table-card"
+                    role="img"
+                    aria-label={esCL.cards.cardName(card)}
+                  >
+                    <CardFace card={card} />
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="button-row">
               <button type="button" className="primary" onClick={() => resolveEnd('low')}>
                 {esCL.actions.lowEnd}

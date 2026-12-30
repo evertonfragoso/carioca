@@ -7,6 +7,7 @@ import {
   jokerEndsForStraight,
   jokerPlacementEnds,
   sortHand,
+  straightCardKey,
 } from '../../../src/client/game.js';
 import type { Card, Combination, Rank, Suit } from '../../../src/shared/types.js';
 
@@ -115,11 +116,69 @@ describe('client game helpers', () => {
       card('s7', 7, 'spades'),
       joker('j1'),
     ];
+    const key = straightCardKey(cards);
     expect(jokerEndsForStraight(cards, false, false, 4)).toEqual(['low', 'high']);
-    expect(buildGoDownCombos(cards, { kind: 'combos', sets: 0, straights: 1 }, false, 'low'))
-      .toEqual([{ kind: 'straight', cardIds: ['j1', 's5', 's6', 's7'], start: 4 }]);
-    expect(buildGoDownCombos(cards, { kind: 'combos', sets: 0, straights: 1 }, false, 'high'))
-      .toEqual([{ kind: 'straight', cardIds: ['s5', 's6', 's7', 'j1'], start: 5 }]);
+    expect(
+      buildGoDownCombos(cards, { kind: 'combos', sets: 0, straights: 1 }, false, { [key]: 'low' }),
+    ).toEqual([{ kind: 'straight', cardIds: ['j1', 's5', 's6', 's7'], start: 4 }]);
+    expect(
+      buildGoDownCombos(cards, { kind: 'combos', sets: 0, straights: 1 }, false, { [key]: 'high' }),
+    ).toEqual([{ kind: 'straight', cardIds: ['s5', 's6', 's7', 'j1'], start: 5 }]);
+  });
+
+  it('chooses the joker end per straight when going down', () => {
+    const cards = [
+      card('h6', 6, 'hearts'),
+      card('h7', 7, 'hearts'),
+      card('h8', 8, 'hearts'),
+      card('h9', 9, 'hearts'),
+      card('d2', 2, 'diamonds'),
+      joker('j1'),
+      card('d4', 4, 'diamonds'),
+      card('d5', 5, 'diamonds'),
+      card('c7', 7, 'clubs'),
+      card('c8', 8, 'clubs'),
+      card('c9', 9, 'clubs'),
+      joker('j2'),
+    ];
+    const objective = { kind: 'combos' as const, sets: 0, straights: 3 };
+    const clubsKey = straightCardKey([card('c7', 7, 'clubs'), card('c8', 8, 'clubs'), card('c9', 9, 'clubs'), joker('j2')]);
+    for (const end of ['low', 'high'] as const) {
+      const combos = buildGoDownCombos(cards, objective, false, { [clubsKey]: end });
+      expect(combos).toEqual([
+        { kind: 'straight', cardIds: ['h6', 'h7', 'h8', 'h9'], start: 6 },
+        { kind: 'straight', cardIds: ['d2', 'j1', 'd4', 'd5'], start: 2 },
+        end === 'low'
+          ? { kind: 'straight', cardIds: ['j2', 'c7', 'c8', 'c9'], start: 6 }
+          : { kind: 'straight', cardIds: ['c7', 'c8', 'c9', 'j2'], start: 7 },
+      ]);
+    }
+  });
+
+  it('uses different joker ends for two ambiguous straights', () => {
+    const cards = [
+      card('s7', 7, 'spades'),
+      card('s8', 8, 'spades'),
+      card('s9', 9, 'spades'),
+      joker('j1'),
+      card('h7', 7, 'hearts'),
+      card('h8', 8, 'hearts'),
+      card('h9', 9, 'hearts'),
+      joker('j2'),
+    ];
+    const spadesKey = straightCardKey([card('s7', 7, 'spades'), card('s8', 8, 'spades'), card('s9', 9, 'spades'), joker('j1')]);
+    const heartsKey = straightCardKey([card('h7', 7, 'hearts'), card('h8', 8, 'hearts'), card('h9', 9, 'hearts'), joker('j2')]);
+    expect(
+      buildGoDownCombos(
+        cards,
+        { kind: 'combos', sets: 0, straights: 2 },
+        false,
+        { [spadesKey]: 'low', [heartsKey]: 'high' },
+      ),
+    ).toEqual([
+      { kind: 'straight', cardIds: ['j1', 's7', 's8', 's9'], start: 6 },
+      { kind: 'straight', cardIds: ['h7', 'h8', 'h9', 'j2'], start: 7 },
+    ]);
   });
 
   it('finds which ends fit when adding cards to a straight', () => {
