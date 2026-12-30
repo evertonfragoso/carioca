@@ -232,6 +232,11 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 **Decision:** Room creation is rate limited before the game is public.
 **Consequences:** Part of the deployment task.
 
+### D-050 — No new combinations after going down
+**Status:** Accepted
+**Decision:** A player lays down combinations only once, when going down. Later turns only allow adding cards to table combinations and replacing jokers.
+**Consequences:** Removes the `meld` action. Supersedes the new-combinations parts of D-014 and D-023.
+
 ## Open decisions
 
 - **O-010 Operations:** monitoring, and a custom domain later.

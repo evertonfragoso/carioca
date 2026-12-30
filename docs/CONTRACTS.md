@@ -1,6 +1,6 @@
 # Carioca - Engine Contracts
 
-**Status:** Approved (D-022), amended by D-023, D-027, D-030 to D-034, D-038 and D-049. `RULES.md` wins over this file.
+**Status:** Approved (D-022), amended by D-023, D-027, D-030 to D-034, D-038, D-049 and D-050. `RULES.md` wins over this file.
 
 ## 1. Modules and ownership
 
@@ -85,7 +85,6 @@ export type NewCombo =
 export type Action =
   | { type: 'draw'; source: 'pile' | 'discard' }
   | { type: 'goDown'; combos: NewCombo[] }
-  | { type: 'meld'; combo: NewCombo }
   | { type: 'addCards'; comboId: string; cardIds: CardId[]; end: 'low' | 'high' }
   | { type: 'replaceJoker'; comboId: string; cardId: CardId; end: 'low' | 'high' }
   | { type: 'discard'; cardId: CardId };

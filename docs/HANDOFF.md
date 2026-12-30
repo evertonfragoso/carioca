@@ -90,8 +90,10 @@ matches the Worker and client implementation; no further contract change needed.
 - O-012: turn timer can be reset by reconnecting.
 
 ## Remaining work / recommended next step
-Owner one-time Cloudflare and GitHub setup, then push to `master` and verify the
-first deployed game.
+Prompt 23. The game is deployed at https://carioca-8dj.pages.dev/.
+
+Bot finding (simulated at 06e8307, current rules): in some `fast` round 6 games, medium and hard bots
+never go down. They hoard sets the objective does not need, and the round does not end.
 
 ## Repository state
 - Branch: `master`, ahead of `origin/master` by 1 commit.

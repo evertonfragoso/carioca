@@ -93,7 +93,7 @@ If there are not enough cards in the discard pile to perform the operation, rede
 ### 5.3 Going down
 - The whole round objective is laid down at once, allowed from the player's first turn. Each set has exactly 3 cards and each straight exactly 4 (13-card rounds: 13).
 - One objective may use two sets of the same rank, or two straights of the same suit.
-- On later turns the player may add cards to combinations on the table and lay down new combinations.
+- After going down, a player may not lay down any new combination. They may only add cards to combinations already on the table, and replace jokers (D-050).
 - Adding to table combinations starts on the turn after going down. Cards may be added, and jokers replaced, in any player's combinations.
 
 ### 5.4 Ending a round
