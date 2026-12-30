@@ -21,7 +21,6 @@ import {
   addStraightEnds,
   botSeatNumber,
   buildGoDownCombos,
-  buildMeldCombo,
   getObjectiveForRound,
   jokerEndsForStraight,
   jokerPlacementEnds,
@@ -43,8 +42,7 @@ interface GameScreenProps {
 type PendingEnd =
   | { kind: 'joker'; comboId: string; cardId: CardId }
   | { kind: 'add'; comboId: string; cardIds: CardId[] }
-  | { kind: 'goDown' }
-  | { kind: 'meld' };
+  | { kind: 'goDown' };
 
 interface DragStart {
   pointerId: number;
@@ -206,22 +204,6 @@ export function GameScreen({
     onAction({ type: 'goDown', combos });
   }
 
-  function handleMeld(end?: 'low' | 'high'): void {
-    const combo = buildMeldCombo(selectedCards, view.config.wrap, end);
-    if (!combo) {
-      setPendingEnd(null);
-      setSelectionHint(esCL.game.invalidSelectionMeld);
-      return;
-    }
-    if (!end && comboIsAmbiguous(combo, false)) {
-      setPendingEnd({ kind: 'meld' });
-      return;
-    }
-    setPendingEnd(null);
-    setSelectionHint(null);
-    onAction({ type: 'meld', combo });
-  }
-
   function resolveEnd(end: 'low' | 'high'): void {
     const pending = pendingEnd;
     if (!pending) return;
@@ -240,10 +222,8 @@ export function GameScreen({
         cardIds: pending.cardIds,
         end,
       });
-    } else if (pending.kind === 'goDown') {
-      handleGoDown(end);
     } else {
-      handleMeld(end);
+      handleGoDown(end);
     }
   }
 
@@ -705,16 +685,7 @@ export function GameScreen({
           })}
         </div>
         <div className="hand-actions">
-          {youDown ? (
-            <button
-              type="button"
-              className="secondary"
-              disabled={!canPlay || selectedCards.length === 0}
-              onClick={() => handleMeld()}
-            >
-              {esCL.actions.meld}
-            </button>
-          ) : (
+          {!youDown && (
             <button
               type="button"
               className="primary"

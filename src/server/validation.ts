@@ -63,8 +63,6 @@ function isAction(value: unknown): value is Action {
         value.combos.length <= MAX_COMBOS &&
         value.combos.every(isNewCombo)
       );
-    case 'meld':
-      return hasOnlyKeys(value, ['type', 'combo']) && isNewCombo(value.combo);
     case 'addCards':
       return (
         hasOnlyKeys(value, ['type', 'comboId', 'cardIds', 'end']) &&

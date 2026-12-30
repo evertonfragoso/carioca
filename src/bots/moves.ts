@@ -290,7 +290,7 @@ export function canReplaceJoker(combo: Combination, card: Card): boolean {
   return combo.suit === null || card.suit === combo.suit;
 }
 
-/** Legal meld, addCards and replaceJoker actions from the view and hand. */
+/** Legal addCards and replaceJoker actions from the view and hand. */
 export function generateTableActions(view: PlayerView): Action[] {
   const hand = view.hand;
   const actions: Action[] = [];
@@ -301,23 +301,6 @@ export function generateTableActions(view: PlayerView): Action[] {
     seen.add(key);
     actions.push(action);
   };
-
-  for (const cards of setCandidates(hand)) {
-    add({
-      type: 'meld',
-      combo: { kind: 'set', cardIds: cards.map((c) => c.id) },
-    });
-  }
-  for (const cand of straight4Candidates(hand, view.config.wrap)) {
-    add({
-      type: 'meld',
-      combo: {
-        kind: 'straight',
-        cardIds: cand.cards.map((c) => c.id),
-        start: cand.start,
-      },
-    });
-  }
 
   for (const combo of view.table) {
     for (const card of hand) {

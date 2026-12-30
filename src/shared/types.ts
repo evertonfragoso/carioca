@@ -60,7 +60,6 @@ export type NewCombo =
 export type Action =
   | { type: 'draw'; source: 'pile' | 'discard' }
   | { type: 'goDown'; combos: NewCombo[] }
-  | { type: 'meld'; combo: NewCombo }
   | { type: 'addCards'; comboId: string; cardIds: CardId[]; end: 'low' | 'high' }
   | { type: 'replaceJoker'; comboId: string; cardId: CardId; end: 'low' | 'high' }
   | { type: 'discard'; cardId: CardId };

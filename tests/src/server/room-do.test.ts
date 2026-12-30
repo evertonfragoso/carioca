@@ -419,6 +419,11 @@ describe('RoomDO sockets and concurrent messages', () => {
       { type: 'action', action: { type: 'meld', combo: { kind: 'set', cardIds: 'bad' } }, version: 0 },
       {
         type: 'action',
+        action: { type: 'meld', combo: { kind: 'set', cardIds: ['a', 'b', 'c'] } },
+        version: 0,
+      },
+      {
+        type: 'action',
         action: {
           type: 'goDown',
           combos: Array.from({ length: 5 }, () => ({ kind: 'set', cardIds: [] })),
