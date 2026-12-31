@@ -534,7 +534,7 @@ export function GameScreen({
         : esCL.game.jokerSwapPrompt;
 
   return (
-    <main className="screens game-screen">
+    <main className="screens game-screen game-screen-playing">
       <section className="panel game-status">
         <div className="game-status-top">
           <div>
@@ -561,7 +561,7 @@ export function GameScreen({
         )}
       </section>
 
-      <section className="panel">
+      <section className="panel players-panel">
         <h2>{esCL.game.playersTitle}</h2>
         <ul className="players-list">
           {view.players.map((player) => (

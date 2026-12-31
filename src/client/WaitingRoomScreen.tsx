@@ -25,7 +25,7 @@ export function WaitingRoomScreen({
   const roomFull = room.seats.length >= 4;
 
   return (
-    <main className="screens">
+    <main className="screens waiting-screen">
       <section className="panel room-header">
         <div className="panel-heading">
           <h2>{esCL.waiting.title}</h2>

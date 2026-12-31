@@ -1,66 +1,50 @@
-# HANDOFF — Client (Prompt 21)
+# HANDOFF — Client (Prompt 26)
 
 ## Task
-Prompt 21: host options.
+Prompt 26: desktop layout (D-053).
 
 ## Status
-Completed. Not committed or pushed.
+Completed locally. Not committed, pushed, or deployed.
 
 ## Outcome
-- Room creation in `HomeScreen` now lets the host choose preset (`fast`, `normal`, `long`), wrap (default off), and turn limit (default off; positive whole seconds when on). Defaults remain `fast`, wrap off, no turn limit.
-- `App` sends the chosen `GameConfig` in `createRoom` and maps server errors to the existing banner.
-- When the host replaces a disconnected player in `GameScreen`, each replaceable seat has a bot-level selector (`easy`, `medium`, `hard`) beside `Reemplazar con bot`; the chosen level is sent in `addBot` with `replaces`.
-- Added `es-CL.ts` strings for preset names, wrap, turn limit, and turn-limit validation.
-- Added Playwright coverage for a non-default room with a countdown, dragging a card onto a table combination, dragging a card onto a joker with the end prompt, and choosing the replacement bot level.
-- Review follow-up added Playwright coverage for keyboard-only selection/discard, touch tap selection, and a 320 px narrow viewport with no horizontal overflow.
-- Fixed the existing full-round browser test's disabled-button predicate so it no longer hangs when the results screen replaces the discard button.
-- Added `--bypass-lock` to the Playwright Vite spawn so browser tests run when another local Vite dev server is active.
+- On wide screens (`min-width: 64rem`) the playing game screen widens to `80rem` (D-053).
+- Desktop grid places players beside the table, status above both, and the hand across the bottom.
+- Table piles sit side by side in a side column, combinations wrap horizontally, and desktop cards are 20% larger than the phone sizes (hand, table and pile cards), with pile cards slightly wider again so they do not look cramped.
+- Lobby and waiting room also widen to `80rem` on desktop: lobby pairs create/join panels beside each other with nickname and public rooms full width; waiting room shows seats beside host controls. Results screen stays narrow.
+- Phone layout (`390px`, `320px`) is unchanged.
+- Mouse drag and drop was verified by Playwright on a 1440 px desktop viewport.
 
 ## Files changed
-- `src/client/App.tsx` — passes host-created config; sends selected replacement bot level.
-- `src/client/HomeScreen.tsx` — preset, wrap, and turn-limit controls with validation.
-- `src/client/GameScreen.tsx` — per-seat replacement bot level selector and action.
-- `src/client/i18n/es-CL.ts` — Chilean Spanish strings for new host options and validation.
-- `src/client/styles.css` — number input and replacement level select styling.
-- `tests/e2e/shell.spec.ts` — host option, drag/joker/replacement, keyboard, touch, and narrow-viewport browser tests.
-- `src/server/validation.ts` — client protocol size limit and runtime validation (new).
-- `src/server/room-core.ts` — validates direct handler input with the shared validator.
-- `src/server/room-do.ts` — enforces message size and parses validated client messages.
-- `src/server/lobby-do.ts` — validates internal lobby updates and limits body size.
-- `tests/src/server/room-do.test.ts` — adversarial protocol boundary tests.
-- `tests/src/server/lobby-do.test.ts` — LobbyDO validation and worker isolation tests (new).
-- `docs/HANDOFF_CLIENT.md`, `docs/HANDOFF_SERVER.md` — handoffs.
+- `src/client/GameScreen.tsx` — added `game-screen-playing` and `players-panel` classes.
+- `src/client/HomeScreen.tsx` — added `home-screen` class.
+- `src/client/WaitingRoomScreen.tsx` — added `waiting-screen` class.
+- `src/client/styles.css` — added desktop media query layout.
+- `tests/e2e/desktop.spec.ts` — desktop tests: 1440 px no horizontal scroll, 80rem layout, mouse drag to table combination, lobby and waiting room widths.
+- `docs/HANDOFF_CLIENT.md`
 
 ## Tests and checks
 | Check | Command | Result |
 |---|---|---|
 | Type check | `npm run typecheck` | Pass |
-| Unit tests | `npm test` | Pass (6 files, 100 tests) |
+| Unit tests | `npm test` | Pass (9 files, 114 tests) |
 | Build | `npm run build` | Pass |
-| Browser tests | `npm run test:e2e` | Pass (10 Playwright tests on phone/narrow viewports) |
+| Browser tests | `npm run test:e2e` | Pass (15 tests, 40.4s) |
 
 ## Decisions and approvals
 - No contract changes and no new dependencies.
-- Client-side validation rejects a turn limit that is not a positive whole number before opening a room.
-- Replacement bot level defaults to `medium`, matching the previous hard-coded behavior, until the host changes it.
+- Desktop breakpoint is `64rem`; only the playing game screen is widened.
 
 ## Known limitations and unresolved questions
-- The drag-to-combination, joker-swap, replacement-level, keyboard, and touch/narrow browser tests use a mocked WebSocket view so state is deterministic; the create-room/countdown test uses the real `wrangler dev` server.
-- The waiting room does not display the chosen preset, wrap, or turn limit; the countdown confirms the turn limit after the game starts.
-- Four players and disconnected seats are not exercised in a live browser test.
-- Existing room config cannot be changed after creation (host options apply before creating the room).
-- Only Chromium is installed locally, so no cross-browser matrix was run.
-- Reconnect bearer token remains in `localStorage`; an HttpOnly cookie or stricter deployment headers need an owner decision and contract/deployment change.
+- The desktop test starts Vite only and uses a mocked WebSocket view; the live server flow is covered by `tests/e2e/shell.spec.ts`.
+- Only Chromium is installed locally, so no cross-browser desktop check was run.
 
 ## Remaining work
-- Prompt 9 QA and security review remains.
-- Production hosting/deployment remains out of scope.
-
-## Recommended next task
-Prompt 9 (QA and security review).
+- Owner review, Graphify update, and commit.
+- Prompt 25 and production deployment remain separate.
 
 ## Git state
 - Branch: `master`
-- Base commit: `ad09ac6`
-- Working tree: modified `src/client/App.tsx`, `src/client/HomeScreen.tsx`, `src/client/GameScreen.tsx`, `src/client/i18n/es-CL.ts`, `src/client/styles.css`, `src/server/validation.ts` (new), `src/server/room-core.ts`, `src/server/room-do.ts`, `src/server/lobby-do.ts`, `tests/src/server/room-do.test.ts`, `tests/src/server/lobby-do.test.ts` (new), `tests/e2e/shell.spec.ts`, `docs/HANDOFF_CLIENT.md`, `docs/HANDOFF_SERVER.md`.
+- Base commit: unchanged working tree with Prompt 26 changes.
 - Commit/push by agent: none.
+
+Suggested commit message: `feat(client): add desktop game table layout`
