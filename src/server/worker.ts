@@ -8,6 +8,11 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
+    if (url.pathname === '/rooms/live') {
+      const lobbyId = env.LOBBY_DO.idFromName('global');
+      return env.LOBBY_DO.get(lobbyId).fetch(request);
+    }
+
     if (url.pathname === '/rooms' && request.method === 'GET') {
       const lobbyId = env.LOBBY_DO.idFromName('global');
       return env.LOBBY_DO.get(lobbyId).fetch(new Request('https://lobby/rooms'));

@@ -51,6 +51,61 @@ export function HomeScreen({ nickname, onNicknameChange, busy, onCreateRoom, onJ
 
   useEffect(() => {
     void refreshRooms();
+
+    let cancelled = false;
+    let socket: WebSocket | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const liveUrl = `${protocol}//${window.location.host}/rooms/live`;
+
+    const connectLive = () => {
+      if (cancelled) return;
+      const ws = new WebSocket(liveUrl);
+      socket = ws;
+
+      ws.onmessage = (event) => {
+        if (cancelled || socket !== ws) return;
+        try {
+          const body = JSON.parse(String(event.data)) as Partial<RoomList>;
+          if (Array.isArray(body.rooms)) {
+            setRooms(body.rooms);
+            setRoomsError(null);
+          }
+        } catch {
+          // Ignore malformed live room list frames.
+        }
+      };
+
+      ws.onerror = () => {
+        // Reconnect is scheduled on close.
+      };
+
+      ws.onclose = () => {
+        if (socket === ws) socket = null;
+        if (cancelled) return;
+        reconnectTimer = setTimeout(connectLive, 1500);
+      };
+    };
+
+    connectLive();
+
+    return () => {
+      cancelled = true;
+      if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+      if (socket) {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+        try {
+          socket.close();
+        } catch {
+          // Socket already closed.
+        }
+        socket = null;
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

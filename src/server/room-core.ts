@@ -34,6 +34,7 @@ export interface RoomServiceOptions {
 
 const MAX_PLAYERS = 4;
 const MIN_PLAYERS = 2;
+const MIN_RESUME_TURN_MS = 15_000;
 
 function defaultRng(): Rng {
   return { next: () => Math.random() };
@@ -105,6 +106,10 @@ export class RoomService {
       case 'leave':
         if (!connectionPlayerId) return null;
         return (await this.leaveLobby(connectionPlayerId)) ? null : connectionPlayerId;
+      case 'removeBot':
+        if (!connectionPlayerId) return null;
+        await this.removeBot(connectionPlayerId, msg.playerId);
+        return connectionPlayerId;
       case 'startGame':
         if (!connectionPlayerId) return null;
         await this.startGame(connectionPlayerId);
@@ -299,14 +304,24 @@ export class RoomService {
       this.ensureHost();
     }
 
-    // Disconnect on active player's turn pauses the game (clear alarm and timer).
+    // Disconnect on active player's turn pauses the game (save time left, clear alarm).
     if (game && game.status === 'playing' && game.players[game.turn.seat].id === playerId) {
+      if (game.config.turnLimitSeconds) {
+        const deadline = this.snapshot.turnDeadline;
+        if (deadline && deadline.turnNumber === game.turn.number) {
+          this.snapshot.pausedTurnRemainingMs = {
+            turnNumber: game.turn.number,
+            remainingMs: Math.max(0, deadline.atMs - this.now()),
+          };
+        }
+      }
       this.snapshot.turnDeadline = null;
       this.transport.clearAlarm?.();
+      this.persist();
       this.broadcastViews([]);
+    } else {
+      this.persist();
     }
-
-    this.persist();
     this.broadcastRoom();
     this.maybeAdvanceRound();
     await this.updateLobby();
@@ -338,6 +353,7 @@ export class RoomService {
     this.snapshot.events = [];
     this.snapshot.readyForNextRound = [];
     this.snapshot.turnDeadline = null;
+    this.snapshot.pausedTurnRemainingMs = null;
     this.snapshot.lastRound = null;
     this.persist();
     this.maybeScheduleAlarm();
@@ -365,6 +381,7 @@ export class RoomService {
     this.snapshot.game = this.engine.create(this.snapshot.config, playerIds);
     this.snapshot.events = [];
     this.snapshot.readyForNextRound = [];
+    this.snapshot.pausedTurnRemainingMs = null;
     this.snapshot.lastRound = null;
     this.persist();
     this.maybeScheduleAlarm();
@@ -414,6 +431,28 @@ export class RoomService {
     await this.updateLobby();
   }
 
+  private async removeBot(playerId: PlayerId, targetId: PlayerId): Promise<void> {
+    if (!this.snapshot) return;
+    const { room } = this.snapshot;
+    if (room.hostId !== playerId) {
+      this.sendError(playerId, 'notHost');
+      return;
+    }
+    if (this.snapshot.game !== null) {
+      this.sendError(playerId, 'invalidAction');
+      return;
+    }
+    const index = room.seats.findIndex((s) => s.id === targetId && s.bot !== null);
+    if (index === -1) {
+      this.sendError(playerId, 'invalidAction');
+      return;
+    }
+    room.seats.splice(index, 1);
+    this.persist();
+    this.broadcastRoom();
+    await this.updateLobby();
+  }
+
   private async applyAction(
     playerId: PlayerId,
     action: Extract<ClientMessage, { type: 'action' }>['action'],
@@ -458,6 +497,7 @@ export class RoomService {
     if (!res.ok) return;
     this.snapshot.game = res.state;
     this.snapshot.turnDeadline = null;
+    this.snapshot.pausedTurnRemainingMs = null;
     this.appendEvents(res.events);
     this.recordRound(res.events);
     this.persist();
@@ -552,22 +592,36 @@ export class RoomService {
     const currentId = game.players[game.turn.seat].id;
     const seat = room.seats.find((s) => s.id === currentId);
     if (seat && !seat.connected && seat.bot === null) {
-      this.clearTurnDeadline();
+      if (this.snapshot.turnDeadline && this.snapshot.turnDeadline.turnNumber === game.turn.number) {
+        this.snapshot.pausedTurnRemainingMs = {
+          turnNumber: game.turn.number,
+          remainingMs: Math.max(0, this.snapshot.turnDeadline.atMs - this.now()),
+        };
+        this.snapshot.turnDeadline = null;
+        this.persist();
+      }
       this.transport.clearAlarm?.();
       return;
     }
     let deadline = this.snapshot.turnDeadline;
     if (!deadline || deadline.turnNumber !== game.turn.number) {
-      deadline = { turnNumber: game.turn.number, atMs: this.now() + game.config.turnLimitSeconds * 1000 };
+      const paused = this.snapshot.pausedTurnRemainingMs;
+      const limitMs =
+        paused && paused.turnNumber === game.turn.number
+          ? Math.max(paused.remainingMs, MIN_RESUME_TURN_MS)
+          : game.config.turnLimitSeconds * 1000;
+      deadline = { turnNumber: game.turn.number, atMs: this.now() + limitMs };
       this.snapshot.turnDeadline = deadline;
+      this.snapshot.pausedTurnRemainingMs = null;
       this.persist();
     }
     this.transport.scheduleAlarm?.(deadline.atMs);
   }
 
   private clearTurnDeadline(): void {
-    if (!this.snapshot || !this.snapshot.turnDeadline) return;
+    if (!this.snapshot || (!this.snapshot.turnDeadline && !this.snapshot.pausedTurnRemainingMs)) return;
     this.snapshot.turnDeadline = null;
+    this.snapshot.pausedTurnRemainingMs = null;
     this.persist();
   }
 

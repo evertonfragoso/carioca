@@ -484,23 +484,103 @@ describe('RoomService', () => {
     expect(h.getAlarm()).toBe(1_600 + 30_000);
   });
 
-  it('gives a full limit after a disconnect pauses the turn', async () => {
+  it('resumes with remaining time (at least 15 s) after a disconnect pause (D-052)', async () => {
     let now = 1_000;
-    const h = makeHarness(new MemoryRoomStore(), undefined, () => now);
+    const store = new MemoryRoomStore();
+    const h = makeHarness(store, undefined, () => now);
     await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: false, config: CONFIG });
     await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
     const p1Token = h.service.getSnapshot()!.tokens.p1;
     await h.service.handleMessage('p0', { type: 'startGame' });
     expect(h.getAlarm()).toBe(31_000);
 
+    // 4s elapsed -> 26s left when paused
     now = 5_000;
     await h.service.handleDisconnect('p1');
     expect(h.getAlarm()).toBeNull();
 
+    // Restart while paused. Reconnect 4s later -> gets 26s (not 30s)
     now = 9_000;
-    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
-    expect(h.getAlarm()).toBe(9_000 + 30_000);
-    expect(h.lastViewMessage('p1').turnRemainingMs).toBe(30_000);
+    const h2 = makeHarness(store, undefined, () => now);
+    await h2.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
+    expect(h2.getAlarm()).toBe(9_000 + 26_000);
+    expect(h2.lastViewMessage('p1').turnRemainingMs).toBe(26_000);
+
+    // Reconnecting again while active must not add time.
+    now = 14_000;
+    await h2.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
+    expect(h2.getAlarm()).toBe(9_000 + 26_000);
+    expect(h2.lastViewMessage('p1').turnRemainingMs).toBe(21_000);
+
+    // Pause with 5s left -> resume gives minimum 15s (not 30s).
+    now = 30_000;
+    await h2.service.handleDisconnect('p1');
+    expect(h2.getAlarm()).toBeNull();
+
+    now = 40_000;
+    await h2.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
+    expect(h2.getAlarm()).toBe(40_000 + 15_000);
+    expect(h2.lastViewMessage('p1').turnRemainingMs).toBe(15_000);
+
+    // Pause again at 12s left -> another restart -> still 15s minimum.
+    now = 43_000;
+    await h2.service.handleDisconnect('p1');
+    now = 50_000;
+    const h3 = makeHarness(store, undefined, () => now);
+    await h3.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben', token: p1Token });
+    expect(h3.getAlarm()).toBe(50_000 + 15_000);
+    expect(h3.lastViewMessage('p1').turnRemainingMs).toBe(15_000);
+  });
+
+  it('allows host to remove added bots in lobby while keeping seat ids unique (D-054)', async () => {
+    const h = makeHarness();
+    await h.service.handleMessage(null, { type: 'createRoom', nickname: 'Ana', isPublic: true, config: CONFIG });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Ben' });
+    await h.service.handleMessage('p0', { type: 'addBot', level: 'easy' });
+    await h.service.handleMessage('p0', { type: 'addBot', level: 'hard' });
+
+    const beforeIds = h.service.getSnapshot()!.room.seats.map((s) => s.id);
+    expect(beforeIds).toEqual(['p0', 'p1', 'bot-0', 'bot-1']);
+
+    // Non-host rejected.
+    await h.service.handleMessage('p1', { type: 'removeBot', playerId: 'bot-0' });
+    expect(h.lastError('p1')).toBe('notHost');
+
+    // Human seat and unknown id rejected.
+    await h.service.handleMessage('p0', { type: 'removeBot', playerId: 'p1' });
+    expect(h.lastError('p0')).toBe('invalidAction');
+    await h.service.handleMessage('p0', { type: 'removeBot', playerId: 'missing' });
+    expect(h.lastError('p0')).toBe('invalidAction');
+
+    // Host removes bot-0.
+    await h.service.handleMessage('p0', { type: 'removeBot', playerId: 'bot-0' });
+    expect(h.service.getSnapshot()!.room.seats.map((s) => s.id)).toEqual(['p0', 'p1', 'bot-1']);
+    expect(h.lobbyUpdates[h.lobbyUpdates.length - 1]).toEqual({
+      code: 'ROOM1',
+      isPublic: true,
+      players: 3,
+      joinable: true,
+    });
+
+    // Adding a bot again produces unique ids.
+    await h.service.handleMessage('p0', { type: 'addBot', level: 'medium' });
+    const afterReAddIds = h.service.getSnapshot()!.room.seats.map((s) => s.id);
+    expect(new Set(afterReAddIds).size).toBe(afterReAddIds.length);
+    expect(afterReAddIds).toHaveLength(4);
+
+    // Removing a bot then having a human join produces unique ids.
+    await h.service.handleMessage('p0', { type: 'removeBot', playerId: 'bot-1' });
+    await h.service.handleMessage(null, { type: 'joinRoom', code: 'ROOM1', nickname: 'Caro' });
+    const afterJoinIds = h.service.getSnapshot()!.room.seats.map((s) => s.id);
+    expect(new Set(afterJoinIds).size).toBe(afterJoinIds.length);
+    expect(afterJoinIds).toHaveLength(4);
+
+    // Rejected after game starts.
+    await h.service.handleMessage('p0', { type: 'startGame' });
+    const remainingBot = h.service.getSnapshot()!.room.seats.find((s) => s.bot !== null)!;
+    await h.service.handleMessage('p0', { type: 'removeBot', playerId: remainingBot.id });
+    expect(h.lastError('p0')).toBe('invalidAction');
+    expect(h.service.getSnapshot()!.room.seats).toHaveLength(4);
   });
 
   it('restores the saved turn deadline after a restart', async () => {

@@ -160,4 +160,85 @@ describe('worker public routes and LobbyDO isolation', () => {
     expect(unknown.status).toBe(404);
     expect(lobbyCalls).toEqual(['https://lobby/rooms']);
   });
+
+  it('forwards /rooms/live to the LobbyDO', async () => {
+    const lobbyCalls: string[] = [];
+    const env = {
+      ROOM_DO: {
+        idFromName: (name: string) => name,
+        get: () => ({ fetch: async () => new Response('unexpected', { status: 500 }) }),
+      },
+      LOBBY_DO: {
+        idFromName: (name: string) => name,
+        get: () => ({
+          fetch: async (input: Request | string) => {
+            const url = typeof input === 'string' ? input : input.url;
+            lobbyCalls.push(url);
+            return new Response(null, { status: 200 });
+          },
+        }),
+      },
+      ROOM_RATE_LIMIT: { limit: async () => ({ success: false }) },
+    } as unknown as Env;
+
+    const res = await worker.fetch(
+      new Request('https://example/rooms/live', { headers: { Upgrade: 'websocket' } }),
+      env,
+    );
+    expect(res.status).toBe(200);
+    expect(lobbyCalls).toEqual(['https://example/rooms/live']);
+  });
+});
+
+describe('LobbyDO live room list (D-055)', () => {
+  it('returns 426 for non-WebSocket requests to /rooms/live', async () => {
+    const lobby = makeLobby();
+    const res = await lobby.fetch(new Request('https://lobby/rooms/live'));
+    expect(res.status).toBe(426);
+  });
+
+  it('broadcasts room list updates to connected sockets and handles hibernation events', async () => {
+    const sql = new MemoryLobbySql();
+    const sent: string[] = [];
+    const closed: { code?: number; reason?: string }[] = [];
+    const ws = {
+      send: (message: string) => sent.push(message),
+      close: (code?: number, reason?: string) => closed.push({ code, reason }),
+    };
+    const sockets = [ws];
+    const state = {
+      storage: {
+        sql,
+        setAlarm: async () => {},
+        deleteAlarm: async () => {},
+      },
+      acceptWebSocket: () => {},
+      getWebSockets: () => sockets,
+    } as unknown as DurableObjectState;
+
+    const lobby = new LobbyDO(state);
+
+    // Client messages are ignored.
+    await lobby.webSocketMessage?.(ws, 'ping');
+    expect(sent).toEqual([]);
+
+    // Valid room update broadcasts the new RoomList.
+    await post(lobby, JSON.stringify({ code: 'LIVE01', isPublic: true, players: 1, joinable: true }));
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(sent[0])).toEqual({
+      rooms: [{ code: 'LIVE01', players: 1, joinable: true }],
+    });
+
+    // Identical update does not re-broadcast.
+    await post(lobby, JSON.stringify({ code: 'LIVE01', isPublic: true, players: 1, joinable: true }));
+    expect(sent).toHaveLength(1);
+
+    // Removing the room broadcasts the empty list.
+    await post(lobby, JSON.stringify({ code: 'LIVE01', isPublic: true, players: 0, joinable: false }));
+    expect(sent).toHaveLength(2);
+    expect(JSON.parse(sent[1])).toEqual({ rooms: [] });
+
+    await lobby.webSocketClose?.(ws, 1000, 'bye');
+    expect(closed).toEqual([{ code: 1000, reason: 'bye' }]);
+  });
 });

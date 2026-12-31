@@ -48,4 +48,23 @@ describe('Pages /rooms function', () => {
 
     expect(forwarded).toBe(incoming);
   });
+
+  it('forwards /rooms/live WebSocket upgrade requests unchanged', async () => {
+    const incoming = new Request('https://example.pages.dev/rooms/live', {
+      headers: { Upgrade: 'websocket', 'CF-Connecting-IP': '203.0.113.7' },
+    });
+    let forwarded: Request | string | null = null;
+    await onRequest({
+      request: incoming,
+      env: {
+        WORKER: {
+          fetch: async (input: Request | string) => {
+            forwarded = input;
+            return new Response(null, { status: 200 });
+          },
+        },
+      },
+    });
+    expect(forwarded).toBe(incoming);
+  });
 });

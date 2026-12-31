@@ -464,7 +464,7 @@ describe('RoomDO sockets and concurrent messages', () => {
     expect(store.load('ROOM1')!.room.seats).toHaveLength(1);
   });
 
-  it('gives a full turn limit after an active-player disconnect pause (D-033)', async () => {
+  it('resumes with remaining time (at least 15 s) after an active-player disconnect pause (D-052)', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       vi.setSystemTime(1_000);
@@ -489,8 +489,8 @@ describe('RoomDO sockets and concurrent messages', () => {
         nickname: 'Ben',
         token: p1Token,
       });
-      expect(state.alarmAt).toBe(39_000);
-      expect(lastView(ws0).turnRemainingMs).toBe(30_000);
+      expect(state.alarmAt).toBe(35_000);
+      expect(lastView(ws0).turnRemainingMs).toBe(26_000);
     } finally {
       vi.useRealTimers();
     }

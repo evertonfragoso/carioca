@@ -121,6 +121,11 @@ export function isClientMessage(value: unknown): value is ClientMessage {
     case 'leave':
     case 'startGame':
       return hasOnlyKeys(value, ['type']);
+    case 'removeBot':
+      return (
+        hasOnlyKeys(value, ['type', 'playerId']) &&
+        isBoundedString(value.playerId, MAX_ID_LENGTH)
+      );
     case 'addBot':
       return (
         hasOnlyKeys(value, ['type', 'level', 'replaces']) &&

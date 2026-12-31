@@ -83,6 +83,7 @@ export const esCL = {
     join: 'Unirse',
     createRoom: 'Crear sala',
     addBot: 'Agregar bot',
+    removeBot: 'Quitar bot',
     startGame: 'Iniciar partida',
     retry: 'Reintentar',
     leave: 'Salir',

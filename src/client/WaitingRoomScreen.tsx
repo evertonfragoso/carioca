@@ -8,10 +8,18 @@ interface WaitingRoomScreenProps {
   playerId: string;
   connected: boolean;
   onAddBot: (level: BotLevel) => void;
+  onRemoveBot: (playerId: string) => void;
   onStartGame: () => void;
 }
 
-export function WaitingRoomScreen({ room, playerId, connected, onAddBot, onStartGame }: WaitingRoomScreenProps) {
+export function WaitingRoomScreen({
+  room,
+  playerId,
+  connected,
+  onAddBot,
+  onRemoveBot,
+  onStartGame,
+}: WaitingRoomScreenProps) {
   const [botLevel, setBotLevel] = useState<BotLevel>('easy');
   const isHost = room.hostId === playerId;
   const roomFull = room.seats.length >= 4;
@@ -41,6 +49,16 @@ export function WaitingRoomScreen({ room, playerId, connected, onAddBot, onStart
               <span className="seat-tags">
                 {seat.id === room.hostId && <span className="tag">{esCL.waiting.host}</span>}
                 {!seat.connected && <span className="tag">{esCL.waiting.disconnected}</span>}
+                {isHost && seat.bot !== null && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={!connected}
+                    onClick={() => onRemoveBot(seat.id)}
+                  >
+                    {esCL.actions.removeBot}
+                  </button>
+                )}
               </span>
             </li>
           ))}

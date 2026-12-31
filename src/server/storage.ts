@@ -9,6 +9,7 @@ export interface RoomSnapshot {
   tokens: Record<PlayerId, string>; // secret reconnect tokens, never broadcast
   readyForNextRound?: PlayerId[]; // D-030
   turnDeadline?: { turnNumber: number; atMs: number } | null; // persisted active turn timer
+  pausedTurnRemainingMs?: { turnNumber: number; remainingMs: number } | null; // D-052
   lastRound?: LastRound | null; // D-038
 }
 
