@@ -729,6 +729,121 @@ button.secondary {
   text-align: left;
 }
 
+@media (min-width: 64rem) {
+  .app:has(.game-screen-playing),
+  .app:has(.home-screen),
+  .app:has(.waiting-screen) {
+    width: min(100%, 80rem);
+  }
+
+  .home-screen {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .home-screen > .panel:first-child,
+  .home-screen > .panel:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .waiting-screen {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .waiting-screen > .room-header {
+    grid-column: 1 / -1;
+  }
+
+  .game-screen-playing {
+    display: grid;
+    grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+    grid-template-areas:
+      'status status'
+      'players table'
+      'hand hand';
+    align-items: start;
+  }
+
+  .game-screen-playing .game-status {
+    grid-area: status;
+  }
+
+  .game-screen-playing .players-panel {
+    grid-area: players;
+  }
+
+  .game-screen-playing .table-panel {
+    grid-area: table;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .game-screen-playing .table-panel h2 {
+    flex: 0 0 100%;
+    margin: 0;
+  }
+
+  .game-screen-playing .piles {
+    flex: 0 0 20rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 0;
+  }
+
+  .game-screen-playing .table-combos {
+    flex: 1 1 20rem;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .game-screen-playing .combo {
+    max-width: 100%;
+  }
+
+  .game-screen-playing .table-panel > p {
+    flex: 1 1 20rem;
+  }
+
+  .game-screen-playing .end-prompt {
+    flex: 1 0 100%;
+    margin-top: 0;
+  }
+
+  .game-screen-playing .hand-panel {
+    grid-area: hand;
+  }
+
+  .game-screen-playing .hand-card {
+    --card-w: 4.08rem;
+    --card-h: 5.7rem;
+    font-size: 1.26rem;
+  }
+
+  .game-screen-playing .table-card {
+    --card-w: 3.06rem;
+    --card-h: 4.26rem;
+    font-size: 0.96rem;
+  }
+
+  .game-screen-playing .pile-card {
+    --card-w: 4.2rem;
+    --card-h: 5.9rem;
+    font-size: 1.38rem;
+  }
+
+  .game-screen-playing .hand-controls button,
+  .game-screen-playing .hand-actions button {
+    flex: 0 0 auto;
+    min-width: 9rem;
+  }
+}
+
 @media (min-width: 640px) {
   .app {
     padding-top: 1.75rem;

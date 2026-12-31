@@ -55,7 +55,7 @@ export function HomeScreen({ nickname, onNicknameChange, busy, onCreateRoom, onJ
   }, []);
 
   return (
-    <main className="screens">
+    <main className="screens home-screen">
       <section className="panel">
         <label htmlFor="nickname">{esCL.home.nicknameLabel}</label>
         <input
