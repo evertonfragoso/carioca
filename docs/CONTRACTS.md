@@ -1,6 +1,6 @@
 # Carioca - Engine Contracts
 
-**Status:** Approved (D-022), amended by D-023, D-027, D-030 to D-034, D-038, D-049 and D-050. `RULES.md` wins over this file.
+**Status:** Approved (D-022), amended by D-023, D-027, D-030 to D-034, D-038, D-049, D-050, D-052, D-054 and D-055. `RULES.md` wins over this file.
 
 ## 1. Modules and ownership
 
@@ -167,6 +167,7 @@ export type ClientMessage =
   | { type: 'joinRoom'; code: string; nickname: string; token?: string }
   | { type: 'continue' } // closed the round results
   | { type: 'leave' } // lobby only: frees the seat (D-043)
+  | { type: 'removeBot'; playerId: PlayerId } // host, lobby only (D-054)
   | { type: 'startGame' }
   | { type: 'addBot'; level: BotLevel; replaces?: PlayerId }
   | { type: 'action'; action: Action; version: number };
@@ -199,6 +200,7 @@ export type ServerMessage =
 // HTTP (D-031): POST /rooms -> { code }, GET /rooms -> RoomList.
 // A room socket is /rooms/:code/ws; createRoom is valid once, on a freshly issued code.
 // Rate limit (D-049): POST /rooms -> 429, header Retry-After: 60, body { "error": "rateLimited" }.
+// Live list (D-055): WebSocket /rooms/live sends RoomList as JSON on connect and on every change.
 export interface RoomList {
   rooms: { code: string; players: number; joinable: boolean }[];
 }
@@ -213,7 +215,7 @@ export interface BotStrategy {
 - The server owns timers, pause, host migration and bot takeover.
 - Persistence: the server saves `GameState`, `RoomInfo` and the round's public events behind `load(code)` / `save(code, data)`. The engine stores nothing.
 - `token` is secret and used only to reclaim a seat.
-- The turn deadline is saved with its turn number (D-033).
+- The turn deadline is saved with its turn number (D-033). A disconnect pause saves the time left; resume gives `max(left, 15 s)` (D-052).
 - Every `view` message carries `turnRemainingMs` and `lastRound` (D-038). `turnRemainingMs` is `null` without a turn limit, without an active timer (including non-playing states and paused turns), and otherwise `max(0, deadline - now)`.
 - `lastRound` is set when a round ends, carries `gameWinnerIds` only on `gameOver`, is cleared when the next round starts, and is persisted across reconnects and restarts.
 - Save after every accepted change (D-025). Turn timers use Durable Object alarms, not in-memory timers.

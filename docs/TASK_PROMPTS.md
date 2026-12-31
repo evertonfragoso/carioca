@@ -359,3 +359,38 @@ Bug: the chosen joker end is applied to every straight (`buildGoDownCombos` in `
 Done when type check, unit tests, build and browser tests pass. Update `HANDOFF.md`.
 
 Never commit or push. Stop and report any missing rule or contract.
+
+## Prompt 25 — Timer, bot removal and live room list (parallel with Prompt 26)
+
+Read the documents listed in `AGENT_GUIDELINES.md` section 1. Work on your own branch.
+
+Scope: `src/server/`, `src/shared/`, `src/client/` except `GameScreen.tsx` and `styles.css`,
+Pages forwarding, `tests/` except `tests/e2e/desktop.spec.ts`.
+
+Tests first.
+- D-052: after a disconnect pause, resume with the time left, at least 15 seconds. Survives a restart.
+  Reconnecting must never add time beyond that.
+- D-054: `removeBot`, host only, before the game starts. A button per added bot in the lobby.
+  Seat ids must stay unique after removing a bot and adding or joining again.
+- D-055: `/rooms/live` WebSocket on the lobby Durable Object, using the hibernation handler methods.
+  The home screen updates without refresh and reconnects if the socket drops.
+  Verify it through `wrangler dev` and through the Pages forwarding.
+- Reuse existing CSS classes. Text in `es-CL.ts`. No new dependencies. Do not deploy.
+
+Done when type check, unit tests, build and browser tests pass. Update `HANDOFF_SERVER.md`.
+
+## Prompt 26 — Desktop layout (parallel with Prompt 25)
+
+Read the documents listed in `AGENT_GUIDELINES.md` section 1. Work on your own branch.
+
+Scope: `src/client/GameScreen.tsx`, `src/client/styles.css`, `tests/e2e/desktop.spec.ts`.
+
+- D-053: on wide screens the game table uses about 80rem, with opponents, piles, table combinations
+  and hand laid out to use the width. Other screens stay as they are.
+- The phone layout (390px and 320px) must not change.
+- Drag and drop must work with a mouse. No new dependencies. Do not deploy.
+
+Done when type check, unit tests, build and browser tests pass, including a 1440px desktop test
+with no horizontal scroll. Update `HANDOFF_CLIENT.md`.
+
+For Prompts 25 and 26: never commit or push. Stop and report any missing rule or contract.

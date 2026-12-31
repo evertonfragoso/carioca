@@ -108,6 +108,8 @@ Lowest total after the last round wins. No bonuses. Ties share the win.
 ### 5.6 Players and rooms
 - 2 to 4 players. Join by room code or public room list, with a nickname. No accounts in the first release.
 - A disconnect on the player's turn pauses the game. The host may replace the player with a bot (easy, medium or hard).
+- A player who returns after that pause gets the turn time they had left, but at least 15 seconds (D-052).
+- Before the game starts, the host may remove a bot they added.
 - If the host leaves, the next player becomes host.
 - A disconnect outside the player's turn does not stop play. The game pauses when their turn comes.
 - A replaced player who reconnects may rejoin and take over from the bot.

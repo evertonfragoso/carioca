@@ -242,10 +242,29 @@ All Accepted. Details in `RULES.md`; consequence for each: engine and tests must
 **Decision:** Going down stays a single step. When a straight's joker could go at either end, the player is asked for that straight only.
 **Consequences:** One straight's choice never restricts another. No server or contract change.
 
+### D-052 — Turn time after a disconnect pause
+**Status:** Accepted (supersedes the full new limit in D-033)
+**Decision:** A resumed player gets the time they had left, but at least 15 seconds.
+**Consequences:** Closes O-012. The time left is saved with the room.
+
+### D-053 — Desktop layout
+**Status:** Accepted
+**Decision:** On desktop the game table is wide, about 80rem, not the whole screen.
+**Consequences:** The phone layout does not change.
+
+### D-054 — Remove a bot in the lobby
+**Status:** Accepted
+**Decision:** The host can remove an added bot before the game starts, with a `removeBot` message.
+**Consequences:** Contract change.
+
+### D-055 — Live public room list
+**Status:** Accepted
+**Decision:** The server pushes the public room list over a WebSocket whenever it changes.
+**Consequences:** Adds `/rooms/live`. No refresh needed.
+
 ## Open decisions
 
 - **O-010 Operations:** monitoring, and a custom domain later.
-- **O-012 Turn timer reset:** a player can get a fresh turn limit by disconnecting and reconnecting on their turn (D-033). Postponed by owner; to be revisited.
 
 ## Decision record format
 
