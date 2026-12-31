@@ -1,5 +1,9 @@
-import type { DurableObjectState } from './cf-types.js';
+import type { DurableObjectState, ServerWebSocket } from './cf-types.js';
 import { SqlLobbyStore } from './storage.js';
+
+declare const WebSocketPair: {
+  new (): { 0: ServerWebSocket; 1: ServerWebSocket };
+};
 
 interface LobbyUpdate {
   code: string;
@@ -28,14 +32,38 @@ function isLobbyUpdate(value: unknown): value is LobbyUpdate {
 }
 
 export class LobbyDO {
+  private readonly state: DurableObjectState;
   private readonly store: SqlLobbyStore;
 
   constructor(state: DurableObjectState) {
+    this.state = state;
     this.store = new SqlLobbyStore(state.storage.sql);
+  }
+
+  private broadcast(): void {
+    const payload = JSON.stringify({ rooms: this.store.list() });
+    for (const ws of this.state.getWebSockets?.() ?? []) {
+      try {
+        ws.send(payload);
+      } catch {
+        // Ignore closed sockets.
+      }
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === '/rooms/live') {
+      if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
+        return new Response('Expected WebSocket', { status: 426 });
+      }
+      const pair = new WebSocketPair();
+      const client = pair[0];
+      const server = pair[1];
+      this.state.acceptWebSocket?.(server);
+      server.send(JSON.stringify({ rooms: this.store.list() }));
+      return new Response(null, { status: 101, webSocket: client } as ResponseInit);
+    }
     if (request.method === 'GET' && url.pathname === '/rooms') {
       return Response.json({ rooms: this.store.list() });
     }
@@ -53,13 +81,33 @@ export class LobbyDO {
       if (!isLobbyUpdate(body)) {
         return new Response('Invalid lobby update', { status: 400 });
       }
+      const before = JSON.stringify(this.store.list());
       if (body.isPublic && body.players > 0) {
         this.store.upsert(body.code, body.players, body.joinable);
       } else {
         this.store.remove(body.code);
       }
+      if (JSON.stringify(this.store.list()) !== before) {
+        this.broadcast();
+      }
       return Response.json({ ok: true });
     }
     return new Response('Not Found', { status: 404 });
+  }
+
+    async webSocketMessage(_ws: ServerWebSocket, _message: string | ArrayBuffer): Promise<void> {
+    // Live room list is server-push only; ignore client messages.
+  }
+
+  async webSocketClose(ws: ServerWebSocket, code = 1000, reason = ''): Promise<void> {
+    try {
+      ws.close(code, reason);
+    } catch {
+      // Socket is already closed.
+    }
+  }
+
+  async webSocketError(ws: ServerWebSocket): Promise<void> {
+    await this.webSocketClose(ws);
   }
 }

@@ -683,3 +683,60 @@ test('clears a saved session when the room no longer exists', async ({ page }) =
     .poll(() => page.evaluate(() => localStorage.getItem('carioca.session')))
     .toBeNull();
 });
+
+test('host can add and remove a bot in the waiting room (D-054)', async ({ page }) => {
+  await page.route('**/rooms', (route) => {
+    if (route.request().method() === 'POST') {
+      return route.continue({
+        headers: { ...route.request().headers(), 'CF-Connecting-IP': '203.0.113.54' },
+      });
+    }
+    return route.continue();
+  });
+  await page.goto(webUrl);
+  await page.getByLabel('Apodo').fill('Ana');
+  await page.getByRole('button', { name: 'Crear sala' }).click();
+  await expect(page.getByRole('heading', { name: 'Sala de espera' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Agregar bot' }).click();
+  await expect(page.getByRole('button', { name: 'Quitar bot' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Iniciar partida' })).toBeEnabled();
+
+  await page.getByRole('button', { name: 'Quitar bot' }).click();
+  await expect(page.getByRole('button', { name: 'Quitar bot' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Iniciar partida' })).toBeDisabled();
+});
+
+test('updates public room list live without refresh (D-055)', async ({ browser }) => {
+  const viewerContext = await browser.newContext();
+  const hostContext = await browser.newContext();
+  try {
+    const viewer = await viewerContext.newPage();
+    const host = await hostContext.newPage();
+    await host.route('**/rooms', (route) => {
+      if (route.request().method() === 'POST') {
+        return route.continue({
+          headers: { ...route.request().headers(), 'CF-Connecting-IP': '203.0.113.55' },
+        });
+      }
+      return route.continue();
+    });
+
+    await viewer.goto(webUrl);
+    await expect(viewer.getByRole('heading', { name: 'Salas públicas' })).toBeVisible();
+
+    await host.goto(webUrl);
+    await host.getByLabel('Apodo').fill('Creador');
+    await host.getByLabel('Sala pública').check();
+    await host.getByRole('button', { name: 'Crear sala' }).click();
+    await expect(host.getByRole('heading', { name: 'Sala de espera' })).toBeVisible();
+    const code = (await host.locator('.room-code').textContent())?.trim() ?? '';
+    expect(code.length).toBeGreaterThan(0);
+
+    // Appears automatically without clicking "Actualizar".
+    await expect(viewer.locator('.room-list')).toContainText(code);
+  } finally {
+    await hostContext.close();
+    await viewerContext.close();
+  }
+});

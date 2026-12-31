@@ -118,6 +118,7 @@ export type ClientMessage =
   | { type: 'joinRoom'; code: string; nickname: string; token?: string }
   | { type: 'continue' } // closed the round results
   | { type: 'leave' } // lobby only: frees the seat
+  | { type: 'removeBot'; playerId: PlayerId } // host, lobby only (D-054)
   | { type: 'startGame' }
   | { type: 'addBot'; level: BotLevel; replaces?: PlayerId }
   | { type: 'action'; action: Action; version: number };

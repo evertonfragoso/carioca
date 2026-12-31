@@ -296,6 +296,11 @@ export function App() {
     sendMessage({ type: 'addBot', level });
   }
 
+  function handleRemoveBot(playerId: string): void {
+    setError(null);
+    sendMessage({ type: 'removeBot', playerId });
+  }
+
   function handleStartGame(): void {
     setError(null);
     sendMessage({ type: 'startGame' });
@@ -402,6 +407,7 @@ export function App() {
           playerId={session.playerId}
           connected={status === 'connected'}
           onAddBot={handleAddBot}
+          onRemoveBot={handleRemoveBot}
           onStartGame={handleStartGame}
         />
       )}

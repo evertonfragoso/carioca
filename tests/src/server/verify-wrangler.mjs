@@ -125,9 +125,32 @@ async function main() {
     await waitForServer();
 
     console.log('2. Creating room via POST /rooms...');
+    const liveWs = new WebSocket(`${BASE_WS}/rooms/live`);
+    const liveMessages = [];
+    const liveUpdate = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out waiting for /rooms/live update')), 10_000);
+      liveWs.addEventListener('message', (event) => {
+        const body = JSON.parse(String(event.data));
+        liveMessages.push(body);
+        if (code && Array.isArray(body.rooms) && body.rooms.some((r) => r.code === code)) {
+          clearTimeout(timer);
+          resolve(body);
+        }
+      });
+      liveWs.addEventListener('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+    let code = '';
+    await new Promise((resolve, reject) => {
+      liveWs.addEventListener('open', resolve);
+      liveWs.addEventListener('error', reject);
+    });
+
     const createRes = await fetch(`${BASE_HTTP}/rooms`, { method: 'POST' });
     if (!createRes.ok) throw new Error(`POST /rooms failed: ${createRes.status}`);
-    const { code } = await createRes.json();
+    ({ code } = await createRes.json());
     console.log(`   Room code: ${code}`);
 
     const c1 = await connectWs(code);
@@ -140,7 +163,9 @@ async function main() {
     const joined = await c1.waitForType('joined');
     await c1.waitForType('room');
     const { playerId, token } = joined;
-    console.log(`   Joined as ${playerId} (token received)`);
+    await liveUpdate;
+    liveWs.close();
+    console.log(`   Joined as ${playerId} (token received); /rooms/live pushed ${code}`);
 
     const list1 = await (await fetch(`${BASE_HTTP}/rooms`)).json();
     const entry1 = list1.rooms.find((r) => r.code === code);

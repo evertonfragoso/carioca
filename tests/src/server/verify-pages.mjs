@@ -173,15 +173,39 @@ async function main() {
     console.log(`   Rate limit enforced for ${ipA}; ${ipB} still allowed.`);
 
     console.log('3. Starting a game over WebSocket through Pages...');
+    const liveWs = new WebSocket(`ws://127.0.0.1:${PAGES_PORT}/rooms/live`);
+    const liveUpdate = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out waiting for /rooms/live update')), 15_000);
+      liveWs.addEventListener('message', (event) => {
+        const body = JSON.parse(String(event.data));
+        if (Array.isArray(body.rooms) && body.rooms.some((r) => r.code === code)) {
+          clearTimeout(timer);
+          resolve(body);
+        }
+      });
+      liveWs.addEventListener('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+    await new Promise((resolve, reject) => {
+      liveWs.addEventListener('open', resolve);
+      liveWs.addEventListener('error', reject);
+    });
+
     const client = await connectWs(code);
     client.send({
       type: 'createRoom',
       nickname: 'Ana',
-      isPublic: false,
+      isPublic: true,
       config: { preset: 'fast', wrap: false, turnLimitSeconds: null },
     });
     const joined = await client.waitForType('joined');
     await client.waitForType('room');
+    await liveUpdate;
+    liveWs.close();
+    console.log(`   /rooms/live pushed room ${code} through Pages forwarding.`);
+
     client.send({ type: 'addBot', level: 'easy' });
     await client.waitForType('room');
     client.send({ type: 'startGame' });
@@ -191,7 +215,7 @@ async function main() {
     }
     client.ws.close();
     console.log(`   Joined ${joined.playerId}; game started with status playing.`);
-    console.log('PASS: All local Pages forwarding and rate limit checks passed.');
+    console.log('PASS: All local Pages forwarding, live list and rate limit checks passed.');
   } finally {
     await stopProcess(pages);
     await stopProcess(worker);
